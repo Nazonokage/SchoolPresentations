@@ -24,6 +24,9 @@ Updated 2026-11-16. Existing uploads and earlier README versions are preserved.
 | [Programming Fundamentals](https://github.com/Nazonokage/SchoolPresentations/tree/Programming_Fundamentals/Materials) | 2 |
 | [Software Design](https://github.com/Nazonokage/SchoolPresentations/tree/Software_Design/Materials) | 45 |
 | [System Administration and Maintenance](https://github.com/Nazonokage/SchoolPresentations/tree/System_Administration_and_Maintenance/Materials) | 40 |
+| [Application Development and Emerging Technologies ADET](https://github.com/Nazonokage/SchoolPresentations/tree/Application_Development_and_Emerging_Technologies_ADET/Materials) | 567 |
+| [Event Driven Programming EDP](https://github.com/Nazonokage/SchoolPresentations/tree/Event_Driven_Programming_EDP/Materials) | 3696 |
+| [Integrated Software Application](https://github.com/Nazonokage/SchoolPresentations/tree/Integrated_Software_Application/Materials) | 91 |
 
 ## Organization
 
