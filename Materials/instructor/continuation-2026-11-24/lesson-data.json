@@ -1,0 +1,1179 @@
+[
+  {
+    "n": 6,
+    "title": "Lists and shared client state",
+    "period": "Midterm",
+    "hook": "If a list is filtered, which task did the student just tap?",
+    "targets": "keep one list of records, derive the visible rows from a search text, identify a record by a stable ID, and update exactly one record without touching the others.",
+    "flow": "Task array → Filter → Stable ID → Toggle",
+    "plain": "A list on screen is just an array of records. You store the records once. The rows you see are computed from them, for example \"only the tasks that contain the search text\". Each record carries its own ID, so when the list shrinks or reorders, React and your code still know which record you meant.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Single source of truth | `tasks` is stored once; `visibleTasks` is computed from it on every render | Storing a second filtered copy lets the two copies disagree |\n| Stable key / ID | `keyExtractor` gives each row a key from the record's `id` | Using the row position as identity edits the wrong task after filtering |\n| Immutable update | `map` returns a new array and replaces only the matching record | Mutating the old array can leave the screen unchanged |\n| Empty state | `ListEmptyComponent` shows text when the filter matches nothing | A blank screen looks like a crash |\n| Props vs shared state | Props are enough for a parent and its rows; a reducer, Context or a store is needed only when many screens edit the same records | Adding a store early adds code without solving a problem |",
+    "textDiagram": "tasks (all records, stored once)\n   |  filter by query\n   v\nvisibleTasks --> FlatList rows (key = task.id)\n   ^\n   | toggle id=2 -> map -> new tasks array (only id 2 changed)",
+    "traceTable": "| Step | tasks | Rows visible | Reason |\n|---|---|---|---|\n| Start | Library, Clinic | 2 | Query is empty |\n| Type `lib` | unchanged | 1 (Library) | Filter derives rows; no data changes |\n| Press Library | Library done, Clinic open | 1 | `map` replaced id 1 only |\n| Clear filter | unchanged | 2 | Clinic was never touched |\n",
+    "misconception": "\"the row index is the ID.\" After filtering, Library is index 0 but still `id` 1. Updating by index would change whatever row is first, not the record the student meant.",
+    "mistakes": "- Using the array index (or the title) as the key or as the update target.\n- Storing `visibleTasks` in state and forgetting to update it when `tasks` changes.\n- Editing an item in place instead of returning a new array.",
+    "analogy": "Hanapin ang record gamit ang ID, hindi ang puwesto sa pila. Ang pila (listahan) ay puwedeng umikli o magpalit ng ayos, pero ang taong may numero 2 ay si numero 2 pa rin. Ang `id` ang numero, ang `map` ang tagatawag na iisa lang ang tinatawag.",
+    "useCase": "a student keeps a small to-do list of campus errands and searches it while the list grows. This is in-memory only; saving it comes in later modules.",
+    "install": "**Install first.** None. `react` and `react-native` come with the prepared blank TypeScript project.",
+    "expected": "Type `lib` to see Library only. Mark it complete, clear the filter and observe Clinic is unchanged. Add a task, then edit it by pressing its Edit button.",
+    "practice": "Predict which rows show for `c`, then for `zzz`. Why does \"No matches\" appear? Restore the sample before assessment.",
+    "breakdown": "`tasks` is the only list. `visibleTasks` is derived and never stored. `toggleDone` and `saveDraft` return new arrays with `map` or spread. `keyExtractor` uses `String(task.id)`. The edit button copies a record's title into the draft and remembers its ID in `editingId`.",
+    "troubleshooting": "If the wrong row changes after filtering, compare the ID used for the update with the one displayed. If rows flicker or duplicate, check that every key is unique.",
+    "sources": [
+      "examples/M06/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 16,
+        "text": "  const visibleTasks = tasks.filter((task) =>\n    task.title.toLowerCase().includes(query.toLowerCase()),\n  );\n\n  function saveDraft() {\n    const title = draft.trim();\n    if (title === \"\") return;\n    if (editingId === null) {\n      // New record: its ID comes from the data, not from the screen position\n      const nextId = Math.max(0, ...tasks.map((task) => task.id)) + 1;\n      setTasks((current) => [...current, { id: nextId, title, done: false }]);\n    } else {\n      setTasks((current) =>"
+      },
+      {
+        "start": 20,
+        "text": "  function saveDraft() {\n    const title = draft.trim();\n    if (title === \"\") return;\n    if (editingId === null) {\n      // New record: its ID comes from the data, not from the screen position\n      const nextId = Math.max(0, ...tasks.map((task) => task.id)) + 1;\n      setTasks((current) => [...current, { id: nextId, title, done: false }]);\n    } else {\n      setTasks((current) =>\n        current.map((task) => (task.id === editingId ? { ...task, title } : task)),\n      );\n    }\n    setEditingId(null);"
+      },
+      {
+        "start": 36,
+        "text": "  function toggleDone(id: number) {\n    // map copies the array and replaces only the matching record\n    setTasks((current) =>\n      current.map((task) => (task.id === id ? { ...task, done: !task.done } : task)),\n    );\n  }\n\n  return (\n    <View style={{ flex: 1, padding: 24, paddingTop: 60, gap: 12 }}>\n      <TextInput placeholder=\"Filter campus tasks\" value={query} onChangeText={setQuery} />\n      <TextInput\n        accessibilityLabel=\"Task title\"\n        placeholder=\"New or edited title\""
+      }
+    ],
+    "qa": [],
+    "activity": "Add a **hide-completed switch** and a **reset action** (back to the starting two tasks). Show an empty filtered list and the restoration of all rows. Keep the derived-value rule: do not store the filtered list. Use React Native's `Switch`, or a `Button` that toggles a boolean.",
+    "modes": {
+      "1": "**Mode 1 — Offline computer lab.** Before class, the lab PCs need Node 24.18.1, npm 11.16.0, VS Code and a separate copy of the prepared starter including `node_modules`. Use `START-LAB.cmd`; replace only the student's `App.tsx`. No installs in class. Local type-checking passed for this lesson's code on the course baseline; a phone on local Wi-Fi with a compatible Expo Go, or a prepared emulator, still needs a successful [smoke test](../offline-lab/SMOKE-TEST.md). If no display route passes, use Mode 3, not an untested promise. `--tunnel` is an online fallback only.",
+      "2": "**Mode 2 — Prepared personal laptop.** Follow the handout below, bring your laptop and do the activity in class. Submit source, `package.json`, the lockfile, a README with the commands and the actual activity date, success and failure evidence and a brief explanation. Recommended folder or repository: `ADET-M06-LASTNAME` (the instructor confirms the pattern). Do not upload `node_modules`, cache or secrets.",
+      "3": "**Mode 3 — Written alternative (10 points).** Trace three tasks (Library, Clinic, Registrar) through: type `lib`, toggle Library, hide completed, reset. Write `tasks` and `visibleTasks` after each step, name the line that stores the hide flag, and justify why the filtered list is not stored. Submit a step-by-step table plus a 150–250-word explanation. It earns the same maximum as the coding activity; no device screenshot is required."
+    },
+    "prep": "For the upcoming **M06 coding meeting**, prepare **your own laptop**, then bring it. The instructor confirms the date and naming pattern.\n\n```powershell\nnpx create-expo-app@latest ADET-M06-LASTNAME --template blank-typescript@sdk-58 --no-agents-md\ncd ADET-M06-LASTNAME\nnpx tsc --noEmit\nnpx expo start\n```\n\nNo extra packages are needed for the core activity. Use the distributed manifest and lockfile for exact versions. Open the app once before class and bring a screenshot or the exact error. Without home internet, prepare on campus Wi-Fi, mobile data or an agreed hotspot, or copy the [prepared starter and dependencies by USB](../offline-lab/README.md). Internet preparation is not graded.",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Use 5 minutes for review, 15 for explanation and trace, 10 for guided code, 25 for the activity and 5 for wrap-up. The extra 30 minutes can compare a reducer on the board; do not add a package. Reducer, Context and Zustand stay as discussion. A model solution adds `const [hideDone, setHideDone] = useState(false)` and filters `tasks` with `!(hideDone && task.done)` inside `visibleTasks`; reset calls `setTasks` with the two starting records. Device behavior has not yet been recorded on the course baseline.",
+    "wrap": "Explain why `visibleTasks` is not stored in state, and what would break if the key were the array index. Name the part of the code you would inspect first if the wrong row toggled.",
+    "references": [
+      [
+        "FlatList",
+        "https://reactnative.dev/docs/flatlist"
+      ],
+      [
+        "Rendering lists",
+        "https://react.dev/learn/rendering-lists"
+      ]
+    ]
+  },
+  {
+    "n": 7,
+    "title": "HTTP, APIs and asynchronous data",
+    "period": "Midterm",
+    "hook": "The phone can reach a server and still get bad data.",
+    "targets": "read an HTTP status code, load JSON safely with `fetch`, validate the shape of a response, and show different messages for loading, error, empty and success.",
+    "flow": "Tap Load → HTTP → Check JSON → List or error",
+    "plain": "An API is a server that answers requests with data. Your app sends a request, waits, and then must decide what the answer means. The request can fail before reaching the server, the server can answer \"not found\", or it can answer correctly with an empty list. Those are three different situations and need three different messages.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Status code | A number in every reply: 2xx worked, 4xx the request was wrong, 5xx the server failed | Treating every reply as success |\n| `fetch` rejects only on network failure | A 404 still fulfills the promise; `response.ok` is how you notice | Parsing an error page as JSON |\n| Validate the shape | Valid JSON can still be an object, not an array, or lack `title` | `rows.map` crashes on a bad reply |\n| Empty is not an error | `[]` is a successful reply that deserves its own text | \"Error\" shown for a brand-new list |\n| `localhost` | On a phone it means the phone itself | Timeouts on a physical device |",
+    "textDiagram": "Load tapped -> \"Loading…\" -> request\n   no connection ............ catch -> error text\n   reply, status not ok ..... throw HTTP 404 -> error text\n   reply ok, bad shape ...... throw Invalid list\n   reply ok, [] ............. \"No tasks yet\"\n   reply ok, rows ........... titles shown",
+    "traceTable": "| Action | Message | Why |\n|---|---|---|\n| Load (empty) | No tasks yet | Success with `[]` |\n| Add sample task, Load | Library visit | Success with one record |\n| Stop server, Load | Error: Network request failed | The request never got a reply |\n",
+    "misconception": "\"a 404 means the network is down.\" The server answered, so changing Wi-Fi will not help; the route or URL is wrong.",
+    "mistakes": "- Reading `response.json()` before checking `response.ok`.\n- Using `localhost` from a physical phone.\n- Showing the same message for an empty list and a failed request.",
+    "analogy": "Kapag walang laman ang listahan, iba iyon sa walang koneksiyon. Parang pagtawag sa tindahan: walang sumasagot (network), \"wala po kami niyan\" (404), o \"meron, pero ubos na\" (empty list).",
+    "useCase": "a campus announcements screen that must stay readable on a weak connection.",
+    "install": "**Install first.** None. The practice server needs no package or network.",
+    "expected": "A fresh server gives No tasks yet. After adding a record, its title appears. Stopping the practice server produces an error message.",
+    "practice": "Add a Retry button. Change the validation so an object reply is rejected with its own message. Restore the sample before the quiz.",
+    "breakdown": "`request()` is the only place that knows whether the server is real or practice. `load` sets \"Loading…\" first, checks `response.ok`, validates the array, and handles empty. The `catch` handles the network failure. Practice server code sits below the imports; read `load` first.",
+    "troubleshooting": "If a real phone times out but the PC works, check the server binding, port, network isolation and `http` versus `https` policy. Open the URL in the phone's browser first.",
+    "sources": [
+      "examples/M07/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 57,
+        "text": "  async function load() {\n    setMessage(\"Loading…\");\n    try {\n      const response = await request(\"/tasks\");\n      // fetch only fails on a network problem, so check the status ourselves\n      if (!response.ok) throw new Error(\"HTTP \" + response.status);\n      const rows: unknown = await response.json();\n      if (!Array.isArray(rows) || !rows.every((row) => typeof row?.title === \"string\")) {\n        throw new Error(\"Invalid list\");\n      }\n      setMessage(rows.map((row) => row.title).join(\", \") || \"No tasks yet\");\n    } catch (error) {\n      setMessage(String(error));"
+      },
+      {
+        "start": 73,
+        "text": "  async function addSample() {\n    try {\n      const response = await request(\"/tasks\", {\n        method: \"POST\",\n        body: JSON.stringify({ title: \"Library visit\" }),\n      });\n      setMessage(response.ok ? \"Added. Tap Load again.\" : \"HTTP \" + response.status);\n    } catch (error) {\n      setMessage(String(error));\n    }\n  }\n\n  function toggleServer() {"
+      },
+      {
+        "start": 21,
+        "text": "async function request(path: string, options: RequestOptions = {}): Promise<ApiResponse> {\n  if (API_URL) return fetch(API_URL + path, options);\n  if (!practiceServerUp) throw new Error(\"Network request failed\");\n  const method = options.method ?? \"GET\";\n  const reply = (status: number, body?: unknown): ApiResponse => ({\n    ok: status >= 200 && status < 300,\n    status,\n    json: async () => body,\n  });\n  if (path === \"/tasks\" && method === \"GET\") return reply(200, practiceTasks);\n  if (path === \"/tasks\" && method === \"POST\") {\n    const title = String(JSON.parse(options.body ?? \"{}\").title ?? \"\").trim();\n    if (title === \"\") return reply(422, { error: \"title is required\" });"
+      }
+    ],
+    "qa": [
+      [
+        "What does HTTP status 404 tell the client?",
+        "The server was reached but could not find that resource."
+      ],
+      [
+        "Does `fetch` reject when the server replies 404? Why or why not?",
+        "No. An HTTP 404 still fulfills the promise; check `response.ok`. Network failures and cancellation can reject it."
+      ],
+      [
+        "What does this screen show between tapping Load and the reply arriving?",
+        "\"Loading…\"."
+      ],
+      [
+        "A reply is valid JSON `{\"title\":\"x\"}` (an object). Why does the list check reject it?",
+        "It is not an array."
+      ],
+      [
+        "The server returns `[]`. What does the screen show, and is it an error?",
+        "\"No tasks yet\"; a successful empty result, not an error."
+      ],
+      [
+        "Why does `localhost` often fail from a physical phone?",
+        "On a phone, `localhost` means the phone itself; use the PC's network address."
+      ],
+      [
+        "No request appears in the server log. What do you check first?",
+        "Reachability: host, port, same network, firewall, binding. Try the phone's browser."
+      ],
+      [
+        "Where should database credentials live?",
+        "On the server only, never in the app or in an `EXPO_PUBLIC_` variable."
+      ],
+      [
+        "Why repeat the check with the server stopped?",
+        "To see the catch path, which differs from empty and from 404."
+      ],
+      [
+        "Two Load taps overlap and the older reply arrives last. What goes wrong, and how can you avoid it?",
+        "The old reply overwrites the new one; cancel or tag requests, or disable the button while loading."
+      ]
+    ],
+    "activity": "",
+    "modes": {},
+    "prep": "",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 guided code, 25 quiz and discussion, 5 wrap-up. Run the practice-server demo first; a real API is optional. Check the real-API route on the actual classroom network before class; do not promise it works. Hardware and network results are not yet recorded on the course baseline.",
+    "wrap": "Explain how a tap becomes a list or an error, naming the three ways a request can go wrong. Name the layer you would inspect first if nothing reached the server.",
+    "references": [
+      [
+        "React Native networking",
+        "https://reactnative.dev/docs/network"
+      ]
+    ]
+  },
+  {
+    "n": 8,
+    "title": "Persistent CRUD through a database API",
+    "period": "Midterm",
+    "hook": "Can two phones see the same task?",
+    "targets": "map Create, Read, Update, Delete to POST, GET, PATCH, DELETE; reload from the server after every write; tell invalid input (422) from a missing record (404); explain why credentials stay on the server.",
+    "flow": "Phone → Task API → Row or document → Refresh",
+    "plain": "The phone never touches the database. It sends a small message (a method and some JSON) to an API. The API checks the message, changes the stored record and answers. After a change, the app asks the server for the list again, so the screen shows what is really stored.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| CRUD methods | POST creates, GET reads, PATCH changes part of a record, DELETE removes it | Using the wrong method gets 404 or 405 |\n| Reload after write | The server is the source of truth; the screen replaces local state with the fresh list | The screen shows a record that was never saved |\n| String IDs | The server turns a SQL row ID or a Mongo `_id` into a string for JSON | The client breaks when an ID type changes |\n| 422 vs 404 | 422: the request was invalid (blank title). 404: the record does not exist | Offering \"refresh\" for bad input |\n| Server-side safety | Prepared queries and allowed fields keep user input out of the query itself; credentials never ship in the app | A password inside `EXPO_PUBLIC_` is public |",
+    "textDiagram": "Add -> POST {title} -> server validates -> stores -> 201\n        -> GET list -> validate -> replace tasks -> \"Loaded n\"\nFinish -> PATCH {done:true} -> GET list\nDelete -> DELETE (204, no body) -> GET list",
+    "traceTable": "| Step | Message | Tasks | Reason |\n|---|---|---|---|\n| Add \"Library\" | Loaded 1 | Library | POST then reload |\n| Finish | Loaded 1 | Library ✓ | PATCH then reload |\n| Add with blank title | Error: HTTP 422 | unchanged | Server rejected input |\n| Delete | Loaded 0 | empty | 204, then reload |\n",
+    "misconception": "\"after a successful POST I can just add the record locally.\" If the reload then fails, you cannot know what was stored. Refresh before retrying a create, or you may duplicate it.",
+    "mistakes": "- Parsing a 204 response body (there is none).\n- Retrying a failed POST without checking what the server stored.\n- Putting database credentials in the app.",
+    "analogy": "Iisang order slip ang sinusunod ng dalawang kusina: parehong API contract kahit magkaiba ang database. Ang slip ang JSON, ang kusina ang server, at ang kusinero ang nagtatago ng resipe (credentials).",
+    "useCase": "a shared task list that two students can open on different phones.",
+    "install": "**Install first.** None. The practice server lives inside the app.",
+    "expected": "Add Library, finish it, press Refresh and see its check mark. Delete it and refresh to see it disappear. A blank title shows `HTTP 422`. Stop the practice server and every action shows a network error, with the old list still on screen.",
+    "practice": "Predict the message for finishing a task that was already deleted on the other client. Restore the sample before assessment.",
+    "breakdown": "`callApi` sends the write (unless the method is GET), checks `response.ok`, then always reloads and validates each record before `setTasks`. `busy` disables the buttons while a request is running. The practice server mirrors the real status codes.",
+    "troubleshooting": "If saving seems to work but nothing appears, check which base URL the GET uses. If a real API is set, check `EXPO_PUBLIC_API_URL`, restart Expo, and use a network address the phone can reach.",
+    "sources": [
+      "examples/M08/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 60,
+        "text": "  async function callApi(method: \"GET\" | \"POST\" | \"PATCH\" | \"DELETE\", id = \"\") {\n    setBusy(true);\n    try {\n      if (method !== \"GET\") {\n        const response = await request(\"/tasks\" + (id ? \"/\" + id : \"\"), {\n          method,\n          headers: { \"Content-Type\": \"application/json\" },\n          body:\n            method === \"DELETE\"\n              ? undefined\n              : JSON.stringify(method === \"POST\" ? { title } : { done: true }),\n        });\n        if (!response.ok) throw new Error(\"HTTP \" + response.status);"
+      },
+      {
+        "start": 99,
+        "text": "  function toggleServer() {\n    setPracticeServerUp(!serverUp);\n    setServerUp(!serverUp);\n  }\n\n  return (\n    <View style={{ flex: 1, padding: 24, paddingTop: 60, gap: 12 }}>\n      <TextInput value={title} onChangeText={setTitle} placeholder=\"Task title\" />\n      <Button disabled={busy} title=\"Add\" onPress={() => callApi(\"POST\")} />\n      <Button disabled={busy} title=\"Refresh\" onPress={() => callApi(\"GET\")} />\n      <Button title={serverUp ? \"Stop practice server\" : \"Start practice server\"} onPress={toggleServer} />\n      <Text>{message}</Text>\n      <FlatList"
+      },
+      {
+        "start": 21,
+        "text": "async function request(path: string, options: RequestOptions = {}): Promise<ApiResponse> {\n  if (API_URL) return fetch(API_URL + path, options);\n  if (!practiceServerUp) throw new Error(\"Network request failed\");\n  const method = options.method ?? \"GET\";\n  const reply = (status: number, body?: unknown): ApiResponse => ({\n    ok: status >= 200 && status < 300,\n    status,\n    json: async () => body,\n  });\n  if (path === \"/tasks\" && method === \"GET\") return reply(200, practiceTasks);\n  if (path === \"/tasks\" && method === \"POST\") {\n    const title = String(JSON.parse(options.body ?? \"{}\").title ?? \"\").trim();\n    if (title === \"\") return reply(422, { error: \"title is required\" });"
+      }
+    ],
+    "qa": [],
+    "activity": "Add a **Reopen** action for finished tasks (PATCH `{done: false}`), show a **rejected blank title**, and show that the data **persists after the server is stopped and started** (for the practice server, note what that proves and what it does not). Use the practice server, or one real backend if your lab has one.",
+    "modes": {
+      "1": "**Mode 1 — Offline computer lab.** Before class, the lab PCs need Node 24.18.1, npm 11.16.0, VS Code and a separate copy of the prepared starter including `node_modules`. Use `START-LAB.cmd`; replace only the student's `App.tsx`. No installs in class. The practice server needs no network. Local type-checking passed for this lesson's code on the course baseline; a phone on local Wi-Fi with a compatible Expo Go, or a prepared emulator, still needs a successful [smoke test](../offline-lab/SMOKE-TEST.md). If no display route passes, use Mode 3, not an untested promise. `--tunnel` is an online fallback only.",
+      "2": "**Mode 2 — Prepared personal laptop.** Follow the handout below, bring your laptop and do the activity in class. Submit source, `package.json`, the lockfile, a README with the commands and the actual activity date, success and failure evidence and a brief explanation. Recommended folder or repository: `ADET-M08-LASTNAME` (the instructor confirms the pattern). Do not upload `node_modules`, cache or secrets.",
+      "3": "**Mode 3 — Written alternative (10 points).** Trace Add Library, Finish, Add with a blank title, Delete, and a PATCH to a missing ID. Give the status code and the list after each step, and write the line for Reopen with its body. Submit a step-by-step table plus a 150–250-word explanation. It earns the same maximum as the coding activity; no device screenshot is required."
+    },
+    "prep": "For the upcoming **M08 coding meeting**, prepare **your own laptop**, then bring it. The instructor confirms the date and naming pattern.\n\n```powershell\nnpx create-expo-app@latest ADET-M08-LASTNAME --template blank-typescript@sdk-58 --no-agents-md\ncd ADET-M08-LASTNAME\nnpx tsc --noEmit\nnpx expo start\n```\n\nNo extra packages are needed for the core activity. Use the distributed manifest and lockfile for exact versions. Open the app once before class and bring a screenshot or the exact error. Without home internet, prepare on campus Wi-Fi, mobile data or an agreed hotspot, or copy the [prepared starter and dependencies by USB](../offline-lab/README.md). Internet preparation is not graded.",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 guided code, 25 activity, 5 wrap-up. The practice server is in memory, so a restart of the *app* clears it; real persistence needs a real API. Say so plainly and do not count the practice server as database evidence. Start one real API only if you have tested it; see its README. A model Reopen action is `callApi(\"PATCH\", id)` with a body of `{ done: false }`, so the function needs a second argument or a separate helper. Phone and network behavior are not yet recorded on the course baseline.",
+    "wrap": "Explain how a tap on Add reaches storage and comes back to the screen, and why the app reloads after a write. Name the layer you would inspect first if a saved record did not appear.",
+    "references": [
+      [
+        "FastAPI SQL databases",
+        "https://fastapi.tiangolo.com/tutorial/sql-databases/"
+      ],
+      [
+        "React Native networking",
+        "https://reactnative.dev/docs/network"
+      ]
+    ]
+  },
+  {
+    "n": 9,
+    "title": "Local storage and offline behavior",
+    "period": "Midterm",
+    "hook": "Where did my draft go after reopening?",
+    "targets": "tell state, local storage, a cache and server data apart; save and restore a small value with a storage key; handle a missing key; explain why offline editing needs more than a cache.",
+    "flow": "Type → Save key → Restart → Restore",
+    "plain": "React state disappears when the screen goes away. A value saved under a key on the phone survives closing the app. That saved draft is yours alone: the server does not have it, and neither does a classmate's phone.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| State | Lives with the component; gone when it unmounts | Expecting a draft to survive a restart |\n| Key/value storage | `setItem(key, text)` writes; `getItem(key)` reads | Reading a key that was never written |\n| Missing key | `getItem` returns `null`, so the sample falls back to `\"\"` | `null` shown as text or crashing |\n| Cache | A stored copy of server data for speed; the server still decides what is true | Treating a stale copy as the truth |\n| SQLite | Local structured data you can query | Packing many records into one key |\n| Offline edits | Need an operation ID, retry rules and a conflict policy | Claiming \"offline sync\" because a draft was saved |",
+    "textDiagram": "phone:  [ TextInput state ] --Save--> [ key \"campus.draft\" ]\n                                      survives restart\n        [ TextInput state ] <-Restore-- [ key \"campus.draft\" ]\nserver: owns the real records (not involved here)",
+    "traceTable": "| Step | Box text | Stored value | Reason |\n|---|---|---|---|\n| Type \"Bring ID\", Save | Bring ID | Bring ID | Written under the key |\n| Type \"Bring lunch\" | Bring lunch | Bring ID | Not saved |\n| Restore | Bring ID | Bring ID | Stored value replaces the edit |\n| Restore with no key | (empty) | none | `null` becomes `\"\"` |\n",
+    "misconception": "\"I saved a draft, so my app works offline.\" Saving locally is one piece; synchronizing without losing or duplicating data is a separate design. MMKV needs a compatible native build; secrets belong in secure storage (M11), not plain preferences.",
+    "mistakes": "- Forgetting to `await` the save before reading.\n- Using different key strings in Save and Restore.\n- Treating cached server data as editable truth.",
+    "analogy": "Ang draft sa phone ay parang notebook sa bag. Hindi pa ito naipapasa sa guro (server). Kapag nawala ang bag (ibang phone), wala rin ang notebook.",
+    "useCase": "a student drafts a request on the bus with no signal and finishes it later.",
+    "install": "**Install first (online):**\n\n```powershell\nnpx expo install @react-native-async-storage/async-storage\n```",
+    "expected": "Save \"Bring ID\", close and reopen, tap Restore, and the text returns. Unsaved edits are replaced by the stored value.",
+    "practice": "Predict what Restore shows on a second phone. Add a Clear saved draft button and explain how it differs from clearing the text box.",
+    "breakdown": "`DRAFT_KEY` is the one key both buttons use. `saveDraft` writes the current text. `restoreDraft` reads the key and replaces the text; it reports \"Nothing saved yet\" if the key is missing. Errors go to the message line.",
+    "troubleshooting": "If Restore gives an old value, confirm the save finished and the key matches.",
+    "sources": [
+      "examples/M09/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 11,
+        "text": "  async function saveDraft() {\n    try {\n      await AsyncStorage.setItem(DRAFT_KEY, draft);\n      setMessage(\"Saved on device\");\n    } catch (error) {\n      setMessage(String(error));\n    }\n  }\n\n  async function restoreDraft() {\n    try {\n      // A missing key gives null, so we fall back to an empty string\n      const saved = await AsyncStorage.getItem(DRAFT_KEY);"
+      },
+      {
+        "start": 20,
+        "text": "  async function restoreDraft() {\n    try {\n      // A missing key gives null, so we fall back to an empty string\n      const saved = await AsyncStorage.getItem(DRAFT_KEY);\n      setDraft(saved ?? \"\");\n      setMessage(saved === null ? \"Nothing saved yet\" : \"Restored\");\n    } catch (error) {\n      setMessage(String(error));\n    }\n  }\n\n  return (\n    <View style={{ flex: 1, padding: 24, paddingTop: 60, gap: 12 }}>"
+      }
+    ],
+    "qa": [
+      [
+        "Give one example of data that belongs in a local draft.",
+        "Unsent text, such as a half-written request."
+      ],
+      [
+        "What is a cache?",
+        "A stored copy of data for speed or offline reading; not the source of truth."
+      ],
+      [
+        "When is SQLite a better fit than one key/value entry?",
+        "Structured records that need queries."
+      ],
+      [
+        "What does `getItem` return for a missing key, and how does the sample handle it?",
+        "`null`; the sample shows \"Nothing saved yet\" and uses an empty string."
+      ],
+      [
+        "After Save and a restart on the same installation, what remains?",
+        "The value stored under the key."
+      ],
+      [
+        "After editing without saving, what does Restore do?",
+        "It replaces the unsaved text with the stored value."
+      ],
+      [
+        "Why is the saved draft absent on another phone?",
+        "It is stored on that installation only."
+      ],
+      [
+        "Why is a cached response not enough for offline edits?",
+        "Pending edits also need operation IDs, retry rules and a conflict policy."
+      ],
+      [
+        "Where should a session secret go instead of plain preference storage?",
+        "Secure storage (M11)."
+      ],
+      [
+        "How can you detect a conflict between two devices editing one record?",
+        "Compare a base revision or last-updated value before applying the edit."
+      ]
+    ],
+    "activity": "",
+    "modes": {},
+    "prep": "",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 demo, 25 quiz, 5 wrap-up. Demonstrate on one prepared device if the lab starter does not include the package. This is a draft demonstration, not an offline sync engine. Device behavior has not yet been recorded on the course baseline.",
+    "wrap": "Explain how text typed in the box ends up back in it after a restart, and what the server knows about it. Name the layer you would inspect if Restore returned an old value.",
+    "references": [
+      [
+        "AsyncStorage usage",
+        "https://react-native-async-storage.github.io/async-storage/docs/usage/"
+      ]
+    ]
+  },
+  {
+    "n": 10,
+    "title": "Server state and reliable mutations",
+    "period": "Midterm",
+    "hook": "Why does the count stay stale after a successful save?",
+    "targets": "tell server state from UI state, name a query by its key, invalidate after a successful mutation, and show a failed save without repeating it automatically.",
+    "flow": "Cached count → POST → Invalidate → Refetch",
+    "plain": "Server data is a copy that can become old at any moment, because other phones can change the real records. A cache library (TanStack Query) keeps that copy, labels it with a key, and refetches when you say it is old. Button feedback is a different kind of state: it belongs to the screen.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Query key | `[\"tasks\"]` names one cached result | Different readers use different keys and never refresh |\n| Mutation | A POST that changes the server | Treating it like a read |\n| Invalidation | After success, mark the key old so active queries refetch | The count stays stale after a save |\n| Pending state | `isPending` disables Add so a double tap does not send two POSTs | Duplicate records |\n| Retry safety | Repeating a POST can create duplicates | Auto-retrying a write |\n| Stale data | An old count can be shown if it is labeled and recoverable | Hiding the failure |",
+    "textDiagram": "useQuery([\"tasks\"]) --> count 3 (cached)\nAdd visit -> POST ok -> invalidateQueries([\"tasks\"]) -> refetch -> count 4\nAdd visit -> POST fails -> no invalidate -> show \"Save failed\"",
+    "traceTable": "| Moment | Phone A sees | Reason |\n|---|---|---|\n| Phone B saves | 3 | A's cache is old but unaware |\n| A refetches or invalidates | 4 | Fresh read |\n| Server stopped, A refetches | \"Cannot load (last known count: 4)\" | Query failed; old data kept and labeled |\n",
+    "misconception": "\"the cache keeps itself current.\" It only knows what you tell it: a refetch, an invalidation or a refetch trigger such as regaining focus.",
+    "mistakes": "- Invalidating before the POST succeeds.\n- A different `queryKey` in the reader and in `invalidateQueries`.\n- Turning on automatic retries for a POST.",
+    "analogy": "Na-save na sa server pero luma pa ang bilang? Parang lumang menu board sa kantina: tama ang kusina, luma ang karatula. I-refresh ang tamang karatula (query key).",
+    "useCase": "a campus visit counter that several staff phones update.",
+    "install": "**Install first (online):**\n\n```powershell\nnpx expo install @tanstack/react-query\n```",
+    "expected": "The count rises after Add visit and the refetch. With the practice server stopped, Add shows \"Save failed\" and the count itself does not change, because nothing asked for a new read. A failed refetch (the Retry button in the activity) shows \"Cannot load\" with the last known count.",
+    "practice": "Predict the screen after stopping the server and pressing Add. Restore the sample before assessment.",
+    "breakdown": "`QueryClient` holds the cache; `retry: false` makes failures show at once in class. `useQuery` reads the count under `[\"tasks\"]`. `useMutation` posts, and only `onSuccess` invalidates that key. `addVisit.isPending` disables the button while saving. The label keeps the last count visible when a later refetch fails.",
+    "troubleshooting": "If data stays stale, compare the query key used by the reader and the invalidation.",
+    "sources": [
+      "examples/M10/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 63,
+        "text": "function TaskCount() {\n  const cache = useQueryClient();\n  const [serverUp, setServerUp] = useState(true); // used by the practice server only\n\n  const count = useQuery({\n    queryKey: [\"tasks\"],\n    queryFn: async () => {\n      const response = await request(\"/tasks\");\n      if (!response.ok) throw new Error(\"Load failed\");\n      const rows: unknown = await response.json();\n      if (!Array.isArray(rows)) throw new Error(\"Expected a list\");\n      return rows.length;\n    },"
+      },
+      {
+        "start": 67,
+        "text": "  const count = useQuery({\n    queryKey: [\"tasks\"],\n    queryFn: async () => {\n      const response = await request(\"/tasks\");\n      if (!response.ok) throw new Error(\"Load failed\");\n      const rows: unknown = await response.json();\n      if (!Array.isArray(rows)) throw new Error(\"Expected a list\");\n      return rows.length;\n    },\n  });\n\n  const addVisit = useMutation({\n    mutationFn: async () => {"
+      },
+      {
+        "start": 78,
+        "text": "  const addVisit = useMutation({\n    mutationFn: async () => {\n      const response = await request(\"/tasks\", {\n        method: \"POST\",\n        body: JSON.stringify({ title: \"Library visit\" }),\n      });\n      if (!response.ok) throw new Error(\"Save failed\");\n    },\n    // Only after a successful save: mark the cached count as old and fetch again\n    onSuccess: () => cache.invalidateQueries({ queryKey: [\"tasks\"] }),\n  });\n\n  function toggleServer() {"
+      }
+    ],
+    "qa": [],
+    "activity": "Add a **Retry (refetch) button** that appears when loading failed, and show **recovery after the practice server is started again**. Do not repeat the POST automatically. Use `count.refetch()`.",
+    "modes": {
+      "1": "**Mode 1 — Offline computer lab.** Before class, the lab PCs need Node 24.18.1, npm 11.16.0, VS Code and a separate copy of the prepared starter including `node_modules`, plus `@tanstack/react-query` installed while online. Use `START-LAB.cmd`; replace only the student's `App.tsx`. No installs in class. The practice server needs no network. Local type-checking passed for this lesson's code on the course baseline; a phone on local Wi-Fi with a compatible Expo Go, or a prepared emulator, still needs a successful [smoke test](../offline-lab/SMOKE-TEST.md). If no display route passes, use Mode 3, not an untested promise. `--tunnel` is an online fallback only.",
+      "2": "**Mode 2 — Prepared personal laptop.** Follow the handout below, bring your laptop and do the activity in class. Submit source, `package.json`, the lockfile, a README with the commands and the actual activity date, success and failure evidence and a brief explanation. Recommended folder or repository: `ADET-M10-LASTNAME` (the instructor confirms the pattern). Do not upload `node_modules`, cache or secrets.",
+      "3": "**Mode 3 — Written alternative (10 points).** Trace phone A and phone B with a count of 3: B saves, A refetches, then the server stops and A refetches. Give the label each time, the key that is invalidated, and the line for the Retry button. Submit a step-by-step table plus a 150–250-word explanation. It earns the same maximum as the coding activity; no device screenshot is required."
+    },
+    "prep": "For the upcoming **M10 coding meeting**, prepare **your own laptop**, then bring it. The instructor confirms the date and naming pattern.\n\n```powershell\nnpx create-expo-app@latest ADET-M10-LASTNAME --template blank-typescript@sdk-58 --no-agents-md\ncd ADET-M10-LASTNAME\nnpx expo install @tanstack/react-query\nnpx tsc --noEmit\nnpx expo start\n```\n\nThis lesson needs one extra package, installed above while online. Use the distributed manifest and lockfile for exact versions. Open the app once before class and bring a screenshot or the exact error. Without home internet, prepare on campus Wi-Fi, mobile data or an agreed hotspot, or copy the [prepared starter and dependencies by USB](../offline-lab/README.md). Internet preparation is not graded.",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 guided code, 25 activity, 5 wrap-up. This is the only coding module that needs an extra package in Mode 1. Install `@tanstack/react-query` once while online and copy the starter, or use Mode 3. A model solution renders `<Button title=\"Retry\" onPress={() => count.refetch()} />` when `count.isError`. Device behavior is not yet recorded on the course baseline.",
+    "wrap": "Explain why the count was stale before invalidation and what invalidation does. Name the layer you would inspect first if the count never changed after a successful save.",
+    "references": [
+      [
+        "TanStack Query for React Native",
+        "https://tanstack.com/query/latest/docs/framework/react/react-native"
+      ]
+    ]
+  },
+  {
+    "n": 11,
+    "title": "Authentication, authorization and secure sessions",
+    "period": "Midterm",
+    "hook": "Can a signed-in student read another student's record?",
+    "targets": "tell authentication from authorization, explain what secure storage is for, show why a client-side check is not protection, and describe a server ownership check.",
+    "flow": "Session → Identity → Ownership → Allow or deny",
+    "plain": "Logging in answers \"who are you?\". Permission answers \"may you open this record?\". A student can have a valid session and still be refused someone else's record. This lesson uses a *local model*: it exercises the screen, but a real app must let the server decide.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Authentication | Establishing identity (a session) | Thinking login means access to everything |\n| Authorization | Checking the record owner against the verified identity | Hiding a button and calling it protected |\n| Secure storage | `SecureStore` keeps small secrets on the device | Putting a session secret in plain preferences |\n| Server check | The backend validates the session and queries by record ID **and** verified owner | Trusting an ID the client sends |\n| Expiry and revocation | Server policy; storage alone cannot decide validity | Assuming a stored token is still valid |\n| OAuth | A provider, redirect and `state` check; mobile public clients commonly use PKCE; a token need not be a JWT | Treating OAuth as login by itself |",
+    "textDiagram": "actor      record owner   result\n(none)     ben            sign in first (401 unauthenticated)\nana        ben            denied (403 not authorized)\nben        ben            record opened",
+    "traceTable": "| Step | Message | Concept |\n|---|---|---|\n| Read (signed out) | Sign in first (not authenticated) | No identity |\n| Login, Read | Denied: ben owns this record (not authorized) | Identity, wrong owner |\n| Logout | Signed out | Local value removed |\n",
+    "misconception": "\"a hidden button protects the record.\" A modified app can call the API directly; only a server-side ownership check on every request protects it. No home-made cryptography, no database passwords or private keys in client code.",
+    "mistakes": "- Mixing up \"not signed in\" and \"signed in but not allowed\".\n- Trusting a record ID or owner name sent by the client.\n- Storing a long-lived secret in plain storage.",
+    "analogy": "May school ID ka, pero hindi ibig sabihin na puwede mong buksan ang record ng kaklase. Ang guwardiya sa gate ang authentication; ang registrar sa bintana ang authorization.",
+    "useCase": "a student portal where each student sees only their own grades.",
+    "install": "**Install first (online):**\n\n```powershell\nnpx expo install expo-secure-store\n```",
+    "expected": "Login displays `ana`. Read denies access to Ben's record. Logout displays Signed out.",
+    "practice": "Sketch the server check for two users, including an expired session and a record owned by someone else.",
+    "breakdown": "`SESSION_KEY` holds the demo actor. `runAction` writes, deletes or reads it, then reads the stored actor. The Read branch distinguishes no actor, the owner, and another actor. This is a mock session; it contains no password, no server and no real identity check.",
+    "troubleshooting": "If hiding a button is the only protection, try the same request directly against the API in a controlled lab.",
+    "sources": [
+      "examples/M11/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 13,
+        "text": "  async function runAction(action: Action) {\n    try {\n      if (action === \"login\") await SecureStore.setItemAsync(SESSION_KEY, \"ana\");\n      if (action === \"logout\") await SecureStore.deleteItemAsync(SESSION_KEY);\n      const actor = await SecureStore.getItemAsync(SESSION_KEY);\n      if (action === \"read\") {\n        if (actor === null) setMessage(\"Sign in first (not authenticated)\");\n        else if (actor === RECORD_OWNER) setMessage(\"Record opened\");\n        else setMessage(\"Denied: \" + RECORD_OWNER + \" owns this record (not authorized)\");\n      } else {\n        setMessage(actor ?? \"Signed out\");\n      }\n    } catch (error) {"
+      },
+      {
+        "start": 13,
+        "text": "  async function runAction(action: Action) {\n    try {\n      if (action === \"login\") await SecureStore.setItemAsync(SESSION_KEY, \"ana\");\n      if (action === \"logout\") await SecureStore.deleteItemAsync(SESSION_KEY);\n      const actor = await SecureStore.getItemAsync(SESSION_KEY);\n      if (action === \"read\") {\n        if (actor === null) setMessage(\"Sign in first (not authenticated)\");\n        else if (actor === RECORD_OWNER) setMessage(\"Record opened\");\n        else setMessage(\"Denied: \" + RECORD_OWNER + \" owns this record (not authorized)\");\n      } else {\n        setMessage(actor ?? \"Signed out\");\n      }\n    } catch (error) {"
+      },
+      {
+        "start": 1,
+        "text": "import { useState } from \"react\";\nimport { View, Text, Button } from \"react-native\";\nimport * as SecureStore from \"expo-secure-store\";\n\nconst SESSION_KEY = \"demoActor\";\nconst RECORD_OWNER = \"ben\"; // who owns the record in this model\n\ntype Action = \"login\" | \"read\" | \"logout\";\n\nexport default function App() {\n  const [message, setMessage] = useState(\"Signed out\");\n\n  async function runAction(action: Action) {"
+      }
+    ],
+    "qa": [
+      [
+        "What is authentication?",
+        "Proving who the user is."
+      ],
+      [
+        "What is authorization?",
+        "Deciding what that user may access."
+      ],
+      [
+        "What kind of data is SecureStore meant for?",
+        "Small secrets such as session material."
+      ],
+      [
+        "Which actor does Login store in this model?",
+        "`ana`."
+      ],
+      [
+        "Signed in as that actor, can they read Ben's record? Which concept decides?",
+        "No; authorization (ownership)."
+      ],
+      [
+        "What does Logout remove?",
+        "The locally stored actor value."
+      ],
+      [
+        "Why can a modified app bypass a client-side guard?",
+        "The client is under the user's control; the server must enforce the rule."
+      ],
+      [
+        "Does encrypting a token prove it is still valid?",
+        "No; expiry and revocation are server policy."
+      ],
+      [
+        "Which layer must check ownership on a real record request?",
+        "The backend, on every request."
+      ],
+      [
+        "After a provider redirect, what needs checking?",
+        "The `state` value and the response, then validate tokens on the server; PKCE for mobile public clients."
+      ]
+    ],
+    "activity": "",
+    "modes": {},
+    "prep": "",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 demo, 25 quiz, 5 wrap-up. Call the demo a mock session, never \"secure login\". Device behavior is not yet recorded on the course baseline.",
+    "wrap": "Explain the difference between \"not signed in\" and \"not allowed\" using the three rows of the table. Name the layer you would inspect first if one student could read another's record.",
+    "references": [
+      [
+        "SecureStore",
+        "https://docs.expo.dev/versions/latest/sdk/securestore/"
+      ]
+    ]
+  },
+  {
+    "n": 12,
+    "title": "Hardware, permissions and attachments",
+    "period": "Pre-final",
+    "hook": "Report a broken classroom chair with one photo.",
+    "targets": "ask for a permission at the moment it is needed, handle denied and cancelled as normal outcomes, treat a photo URI as a local reference, and keep a text-only path available.",
+    "flow": "User chooses → Permission → URI → Preview",
+    "plain": "A phone feature like the camera needs the user's permission. The student can say yes, say no, or open the camera and back out. Your app must work in all three cases. A successful photo gives you a local file path (a URI), not a web address.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Permission at point of use | Ask when the student taps Take photo | A permission screen at launch with no context |\n| Denied | The student said no; show a message and continue without a photo | A dead end |\n| Cancelled | A normal choice; keep the screen as it was | Showing an error or clearing a good photo |\n| URI | A reference to a file on this phone | Treating it as a link other devices can open |\n| Upload | Needs size limits, server-side media checks and ownership rules | Trusting the file the client says it sent |\n| Development build | Some native modules are not in Expo Go | Assuming every module runs in Expo Go |",
+    "textDiagram": "Take photo -> permission?\n   denied ....... message, report continues (text only)\n   granted -> camera\n        cancelled .... screen unchanged\n        photo ........ keep local URI -> preview",
+    "traceTable": "| Step | Attached | Message | Reason |\n|---|---|---|---|\n| Practice: allow | chair-photo-1.jpg | Photo attached. | Photo branch |\n| Practice: cancel | chair-photo-1.jpg | (unchanged) | Cancel keeps the old state |\n| Practice: deny | chair-photo-1.jpg | Camera denied. Continue without a photo. | Denied branch |\n| Remove | (none) | (unchanged) | Cleared on purpose |\n",
+    "misconception": "\"a denied camera blocks the report.\" The report must remain possible without a photo. Contacts and sensors have their own permissions and should be optional too.",
+    "mistakes": "- Asking for camera access before the student chooses the camera.\n- Clearing the existing photo when the student cancels.\n- Using a local URI as if it were a public link.",
+    "analogy": "Kapag ayaw magbigay ng camera access, puwede pa ring ituloy ang report. Parang pagsulat ng reklamo na walang larawan: mas mahina ang ebidensya, pero hindi ito ipinagbabawal.",
+    "useCase": "a maintenance report where a photo helps but is not required.",
+    "install": "**Install first.** None for the core program.",
+    "expected": "Allow attaches a photo. Remove clears it. Deny shows the fallback message. Cancel changes nothing.",
+    "practice": "",
+    "breakdown": "`practiceCamera` stands in for the permission dialog and the camera. `takePhoto` has one branch per outcome: denied shows the fallback message, a photo stores its name, and cancelled changes nothing. Remove clears the attachment.",
+    "troubleshooting": "If the preview does not show, check the branch that stores the URI. Use sample subjects for photos, not other people.",
+    "sources": [
+      "examples/M12/App.tsx",
+      "examples/M12/CameraExtension.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 9,
+        "text": "async function practiceCamera(outcome: CameraOutcome): Promise<CameraResult> {\n  if (outcome === \"photo\") return { status: \"photo\", name: \"chair-photo-1.jpg\" };\n  return { status: outcome };\n}\n\nexport default function App() {\n  const [photoName, setPhotoName] = useState(\"\");\n  const [message, setMessage] = useState(\"\");\n\n  async function takePhoto(outcome: CameraOutcome) {\n    try {\n      const result = await practiceCamera(outcome);\n      if (result.status === \"denied\") {"
+      },
+      {
+        "start": 18,
+        "text": "  async function takePhoto(outcome: CameraOutcome) {\n    try {\n      const result = await practiceCamera(outcome);\n      if (result.status === \"denied\") {\n        setMessage(\"Camera denied. Continue without a photo.\");\n        return;\n      }\n      // \"cancelled\" is a normal choice: leave the screen as it was\n      if (result.status === \"photo\" && result.name) {\n        setPhotoName(result.name);\n        setMessage(\"Photo attached.\");\n      }\n    } catch (error) {"
+      }
+    ],
+    "qa": [],
+    "activity": "Add a **cancellation message** (\"No photo taken\") and a **text-only report path**: a text box for the problem description and a Submit button that works with or without a photo and shows a summary line. Demonstrate all three camera outcomes.",
+    "modes": {
+      "1": "**Mode 1 — Offline computer lab.** Before class, the lab PCs need Node 24.18.1, npm 11.16.0, VS Code and a separate copy of the prepared starter including `node_modules`. Use `START-LAB.cmd`; replace only the student's `App.tsx`. No installs in class. Local type-checking passed for this lesson's code on the course baseline; a phone on local Wi-Fi with a compatible Expo Go, or a prepared emulator, still needs a successful [smoke test](../offline-lab/SMOKE-TEST.md). If no display route passes, use Mode 3, not an untested promise. `--tunnel` is an online fallback only.",
+      "2": "**Mode 2 — Prepared personal laptop.** Follow the handout below, bring your laptop and do the activity in class. Submit source, `package.json`, the lockfile, a README with the commands and the actual activity date, success and failure evidence and a brief explanation. Recommended folder or repository: `ADET-M12-LASTNAME` (the instructor confirms the pattern). Do not upload `node_modules`, cache or secrets.",
+      "3": "**Mode 3 — Written alternative (10 points).** Trace allow, cancel, deny, Remove and a text-only Submit. Give `photoName` and the message after each, and write the cancellation message and the text-only submit rule. Submit a step-by-step table plus a 150–250-word explanation. It earns the same maximum as the coding activity; no device screenshot is required."
+    },
+    "prep": "For the upcoming **M12 coding meeting**, prepare **your own laptop**, then bring it. The instructor confirms the date and naming pattern.\n\n```powershell\nnpx create-expo-app@latest ADET-M12-LASTNAME --template blank-typescript@sdk-58 --no-agents-md\ncd ADET-M12-LASTNAME\nnpx tsc --noEmit\nnpx expo start\n```\n\nNo extra packages are needed for the core activity. Use the distributed manifest and lockfile for exact versions. Open the app once before class and bring a screenshot or the exact error. Without home internet, prepare on campus Wi-Fi, mobile data or an agreed hotspot, or copy the [prepared starter and dependencies by USB](../offline-lab/README.md). Internet preparation is not graded.",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 guided code, 25 activity, 5 wrap-up. The practice camera makes the lab fully offline; rehearse the real camera on one physical device only. A model solution adds a `description` state, a `TextInput`, and a Submit button that sets a message like `\"Report: \" + description + (photoName ? \" + photo\" : \" (no photo)\")`. Device and permission behavior are not yet recorded on the course baseline.",
+    "wrap": "Explain what the app does in each of the three outcomes and why a URI is not a shareable link. Name the layer you would inspect first if a granted camera showed no preview.",
+    "references": [
+      [
+        "ImagePicker",
+        "https://docs.expo.dev/versions/latest/sdk/imagepicker/"
+      ]
+    ]
+  },
+  {
+    "n": 13,
+    "title": "Notifications and background work",
+    "period": "Pre-final",
+    "hook": "Schedule a reminder, then close the screen.",
+    "targets": "separate permission, scheduling, delivery and tap; explain what \"Scheduled\" does and does not prove; tell a local notification from a remote push; explain why background work is not an exact alarm.",
+    "flow": "Permission → Schedule → OS policy → Delivery",
+    "plain": "A local notification is a reminder your app asks the phone to show later. The student must allow notifications. When your code says \"Scheduled\", the phone only agreed to try. Whether and how the alert appears depends on the phone's settings, battery rules and focus mode.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Permission | The student decides whether notifications are allowed | Scheduling without asking |\n| Android channel | Describes the category and importance of the alert | Alerts that are silent or missing |\n| Schedule result | Acknowledges the request, not delivery | Claiming delivery from \"Scheduled\" |\n| OS policy | The system decides when and how to show it | Expecting exact timing |\n| Foreground | Needs its own handler policy to show a banner | \"No banner\" blamed on the code |\n| Remote push | A backend sends through a push service to a device token; test in a supported development build | Expecting push to work like a local alert |\n| Background task | Deferrable work the OS runs when it chooses; not an alarm | Using it for exact reminders |",
+    "textDiagram": "request permission -> schedule (10 s) -> OS decides -> banner shown -> student taps\n   denied: \"Reminders disabled\"       \"Scheduled\" = request accepted only",
+    "traceTable": "| Moment | Evidence |\n|---|---|\n| Permission requested | Granted or denied result |\n| Scheduled | Message on screen |\n| Delivered | Banner or notification shade, seen on the device |\n| Tapped | A response listener fires (needs cleanup when leaving the screen) |\n",
+    "misconception": "\"Scheduled means the student saw it.\" Each of the four moments has different evidence. Route a tap using validated notification data, because the screen may have been closed.",
+    "mistakes": "- Reporting success from \"Scheduled\".\n- Skipping the Android channel.\n- Using background tasks for exact-time reminders.",
+    "analogy": "Naka-schedule ang paalala. Iba pa ang tanong kung nakita ito ng student. Parang pag-set ng alarm: tumunog ba, at narinig ba niya?",
+    "useCase": "a study-break reminder in a planner app.",
+    "install": "**Install first (online):**\n\n```powershell\nnpx expo install expo-notifications\n```",
+    "expected": "A permitted request shows Scheduled. With the app backgrounded, the Study break notification appears after the delay.",
+    "practice": "Keep the returned schedule ID and add a Cancel action. Compare denial, scheduling and receipt.",
+    "breakdown": "`setNotificationChannelAsync` creates the Android channel. `requestPermissionsAsync` asks the student. If denied, the screen says so and stops. Otherwise the request is scheduled with a 10-second interval on that channel and the message says \"Scheduled\".",
+    "troubleshooting": "Check permission, Android channel settings, focus mode, foreground state and device support before changing the timer.",
+    "sources": [
+      "examples/M13/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 8,
+        "text": "  async function scheduleReminder() {\n    try {\n      // Android needs a channel; it sets the importance of the alert\n      await Notifications.setNotificationChannelAsync(\"study\", {\n        name: \"Study\",\n        importance: Notifications.AndroidImportance.DEFAULT,\n      });\n      const permission = await Notifications.requestPermissionsAsync();\n      if (!permission.granted) {\n        setMessage(\"Reminders disabled\");\n        return;\n      }\n      await Notifications.scheduleNotificationAsync({"
+      },
+      {
+        "start": 20,
+        "text": "      await Notifications.scheduleNotificationAsync({\n        content: { title: \"Study break\", body: \"Review one campus task.\" },\n        trigger: {\n          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,\n          seconds: 10,\n          channelId: \"study\",\n        },\n      });\n      setMessage(\"Scheduled. Background the app to observe delivery.\");\n    } catch (error) {\n      setMessage(String(error));\n    }\n  }"
+      }
+    ],
+    "qa": [
+      [
+        "What is a local notification?",
+        "A reminder the device schedules and shows without a server."
+      ],
+      [
+        "What does remote push add?",
+        "A backend sender, a push service and a device token."
+      ],
+      [
+        "Who decides when deferrable background work runs?",
+        "The operating system."
+      ],
+      [
+        "What delay does this example request?",
+        "10 seconds."
+      ],
+      [
+        "What message appears when permission is denied?",
+        "\"Reminders disabled\"."
+      ],
+      [
+        "What does \"Scheduled\" confirm?",
+        "Only that the request was accepted, not that it was shown."
+      ],
+      [
+        "Why might no banner appear while the app is in the foreground?",
+        "A foreground notification needs a handler that allows showing it."
+      ],
+      [
+        "Why might a background task run late?",
+        "The OS applies battery, network and other constraints."
+      ],
+      [
+        "What should the app show when permission is denied?",
+        "A clear message and an alternative such as an in-app reminder list."
+      ],
+      [
+        "Which facility suits an occasional maintenance job?",
+        "BackgroundTask / TaskManager (deferrable work), not an exact alarm."
+      ]
+    ],
+    "activity": "",
+    "modes": {},
+    "prep": "",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 demo, 25 quiz, 5 wrap-up. Replace any BackgroundFetch teaching with BackgroundTask and TaskManager. Never promise delivery timing. Device behavior is not yet recorded on the course baseline.",
+    "wrap": "Explain the four moments from permission to tap and what evidence each needs. Name the layer you would inspect first if the notification never appeared.",
+    "references": [
+      [
+        "Notifications",
+        "https://docs.expo.dev/versions/latest/sdk/notifications/"
+      ]
+    ]
+  },
+  {
+    "n": 14,
+    "title": "Linking, sharing and location",
+    "period": "Pre-final",
+    "hook": "Invite classmates without reading their contacts.",
+    "targets": "use the share sheet and a map link, handle cancel and failure, explain why \"returned to the app\" does not prove delivery, and decide when location is truly needed.",
+    "flow": "Place → User choice → System app → Return",
+    "plain": "Sharing and linking let your app start something in another app: a message, a map. The student picks the recipient. When they come back, your app only knows that the hand-off finished or failed, not whether a friend got the message.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Share sheet | `Share.share` opens the system chooser with your prepared text | Building your own recipient picker |\n| Linking | `Linking.openURL` hands a URL to an installed handler | Assuming every URL can be opened |\n| Return | Control comes back whether or not anything was sent | Claiming \"message delivered\" |\n| Fixed place | A public venue and map link are enough to meet | Asking for GPS you do not need |\n| Foreground location | Request on demand, handle denied and approximate results, keep a static fallback | Tracking a student's trail |\n| Background location | Needs separate consent and a real requirement | Adding it \"just in case\" |",
+    "textDiagram": "tap Share -> system chooser -> student picks app (or cancels) -> back in app\ntap Map   -> external app opens the link                    -> back in app",
+    "traceTable": "| Action | Message | What it proves |\n|---|---|---|\n| Share, then cancel | Returned to app | Only that the sheet closed |\n| Open map, no handler | An error message | The link could not open |\n| Share, send | Returned to app | Still not proof of delivery |\n",
+    "misconception": "\"if the app returns, the message was sent.\" Validate destinations, never build a URL from unchecked user text, and let the student take the final step for SMS, email and dialer links.",
+    "mistakes": "- Treating a successful return as delivery.\n- Building a destination from unvalidated user text.\n- Requesting location when a place name would do.",
+    "analogy": "Ibigay ang meeting place; ang student ang pipili kung kanino ipapadala. Parang pag-abot ng papel sa kaklase: ikaw ang nagbigay, hindi mo kontrolado kung ipapasa niya.",
+    "useCase": "inviting classmates to a study spot.",
+    "install": "**Install first.** None. `Share` and `Linking` come with React Native.",
+    "expected": "Share shows a chooser. Open map hands off a link to an Iloilo location. Return shows the feedback message. Opening a web link needs a handler and may need internet on the phone.",
+    "practice": "Predict what `Share.share` does when the student cancels. Restore the sample before assessment.",
+    "breakdown": "`MAP_URL` is fixed. `handoff` opens the map link or the share sheet, then reports \"Returned to app\". Any thrown error goes to the message line. Nothing here requests location.",
+    "troubleshooting": "If a URL cannot open, check its scheme and the installed handler. Avoid destinations built from unvalidated user text.",
+    "sources": [
+      "examples/M14/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 9,
+        "text": "  async function handoff(kind: \"share\" | \"map\") {\n    try {\n      if (kind === \"map\") await Linking.openURL(MAP_URL);\n      else await Share.share({ message: \"Meet at the library at 3 PM\" });\n      // Returning to the app does not prove a message was delivered\n      setMessage(\"Returned to app\");\n    } catch (error) {\n      setMessage(String(error));\n    }\n  }\n\n  return (\n    <View style={{ flex: 1, padding: 24, paddingTop: 60, gap: 12 }}>"
+      },
+      {
+        "start": 9,
+        "text": "  async function handoff(kind: \"share\" | \"map\") {\n    try {\n      if (kind === \"map\") await Linking.openURL(MAP_URL);\n      else await Share.share({ message: \"Meet at the library at 3 PM\" });\n      // Returning to the app does not prove a message was delivered\n      setMessage(\"Returned to app\");\n    } catch (error) {\n      setMessage(String(error));\n    }\n  }\n\n  return (\n    <View style={{ flex: 1, padding: 24, paddingTop: 60, gap: 12 }}>"
+      }
+    ],
+    "qa": [],
+    "activity": "Share **your selected campus place** and add a **visible address fallback** on the screen that stays readable if the hand-off fails or is cancelled. Show one normal result and one cancel or failure.",
+    "modes": {
+      "1": "**Mode 1 — Offline computer lab.** Before class, the lab PCs need Node 24.18.1, npm 11.16.0, VS Code and a separate copy of the prepared starter including `node_modules`. Use `START-LAB.cmd`; replace only the student's `App.tsx`. No installs in class. Local type-checking passed for this lesson's code on the course baseline; a phone on local Wi-Fi with a compatible Expo Go, or a prepared emulator, still needs a successful [smoke test](../offline-lab/SMOKE-TEST.md). If no display route passes, use Mode 3, not an untested promise. `--tunnel` is an online fallback only.",
+      "2": "**Mode 2 — Prepared personal laptop.** Follow the handout below, bring your laptop and do the activity in class. Submit source, `package.json`, the lockfile, a README with the commands and the actual activity date, success and failure evidence and a brief explanation. Recommended folder or repository: `ADET-M14-LASTNAME` (the instructor confirms the pattern). Do not upload `node_modules`, cache or secrets.",
+      "3": "**Mode 3 — Written alternative (10 points).** Trace Share-then-cancel, Share-then-send and Map with no handler. State what the app knows each time, write the address-fallback line, and explain why \"Returned to app\" is not delivery. Submit a step-by-step table plus a 150–250-word explanation. It earns the same maximum as the coding activity; no device screenshot is required."
+    },
+    "prep": "For the upcoming **M14 coding meeting**, prepare **your own laptop**, then bring it. The instructor confirms the date and naming pattern.\n\n```powershell\nnpx create-expo-app@latest ADET-M14-LASTNAME --template blank-typescript@sdk-58 --no-agents-md\ncd ADET-M14-LASTNAME\nnpx tsc --noEmit\nnpx expo start\n```\n\nNo extra packages are needed for the core activity. Use the distributed manifest and lockfile for exact versions. Open the app once before class and bring a screenshot or the exact error. Without home internet, prepare on campus Wi-Fi, mobile data or an agreed hotspot, or copy the [prepared starter and dependencies by USB](../offline-lab/README.md). Internet preparation is not graded.",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 guided code, 25 activity, 5 wrap-up. The share sheet works offline; the map page needs internet and a handler. A model solution keeps `const PLACE = \"Library, Iloilo\"` in state and displays it under the buttons, catching the error from `Share.share`. Location and maps are discussion only. Device behavior is not yet recorded on the course baseline.",
+    "wrap": "Explain what the app does and does not know after the student returns. Name the layer you would inspect first if the map did not open.",
+    "references": [
+      [
+        "Share",
+        "https://reactnative.dev/docs/share"
+      ],
+      [
+        "Linking",
+        "https://reactnative.dev/docs/linking"
+      ]
+    ]
+  },
+  {
+    "n": 15,
+    "title": "Audio, video and app performance",
+    "period": "Pre-final",
+    "hook": "Can a study-timer cue still make sense on mute?",
+    "targets": "play a bundled sound, follow player status, give a visible cue for a sound, and diagnose slowness by measuring before optimizing.",
+    "flow": "Bundled WAV → Player → Status → Visible cue",
+    "plain": "An audio player loads a sound file and plays, pauses and rewinds it. The label on screen should follow what the player really reports, not the last button pressed. A sound alone is not enough: a student on mute still needs to see what happened.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Bundled asset | `require(\"./tone.wav\")` ships with the app, so it works offline | A remote file that fails with no network |\n| Player and status | `useAudioPlayer` manages the source; `useAudioPlayerStatus` reports `playing` | Guessing state from button presses |\n| Rewind | `seekTo(0)` before `play()`, otherwise Play resumes after Pause | \"Play\" seems to do nothing at the end |\n| Cleanup | The hook ties the player to the screen | Sounds that keep playing after leaving |\n| Accessible cue | A visible status or transcript carries the same meaning | Sound-only information |\n| Measure first | Compare dev and release on the same device; change one thing | Memoizing everything \"to be fast\" |",
+    "textDiagram": "Play -> seekTo(0) -> play() -> status.playing = true  -> label \"playing\"\nPause -> pause()              -> status.playing = false -> label \"idle\"",
+    "traceTable": "| Action | Label | Reason |\n|---|---|---|\n| Play | playing | Started from 0 |\n| Pause | idle | Suspended |\n| Play | playing | Rewound, then started |\n| Sound ends | idle | Status changed |\n",
+    "misconception": "\"if the label says playing, I should hear it.\" Silent mode, volume, audio focus and the output route can all mute playback.",
+    "mistakes": "- Showing state from the last tap instead of the player status.\n- Optimizing without a measurement.\n- Giving information by sound only.",
+    "analogy": "Puwedeng marinig o makita ang cue. Parang ilaw at kampana sa classroom: kung bingi ang kampana, ilaw ang nagsasabi na tapos na ang oras.",
+    "useCase": "a study timer that must also work on mute.",
+    "install": "**Install first (online):**\n\n```powershell\nnpx expo install expo-audio\n```",
+    "expected": "Play produces the local cue and a \"playing\" label. Pause or completion returns the label to \"idle\".",
+    "practice": "Add a clear accessible status and compare behavior when switching apps.",
+    "breakdown": "`useAudioPlayer` loads the bundled tone. `useAudioPlayerStatus` reports whether it is playing. `playCue` rewinds, then plays. The label reads `status.playing`.",
+    "troubleshooting": "If playback succeeds but is inaudible, inspect silent mode, volume, audio focus and the output route.",
+    "sources": [
+      "examples/M15/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 8,
+        "text": "  async function playCue() {\n    await player.seekTo(0); // rewind first, otherwise Play would resume after Pause\n    player.play();\n  }\n\n  return (\n    <View style={{ flex: 1, padding: 24, paddingTop: 60, gap: 12 }}>\n      {/* The label follows the player status, so it still helps when muted */}\n      <Text>Study timer sound • {status.playing ? \"playing\" : \"idle\"}</Text>\n      <Button title=\"Play cue\" onPress={playCue} />\n      <Button title=\"Pause\" onPress={() => player.pause()} />\n    </View>\n  );"
+      },
+      {
+        "start": 2,
+        "text": "import { useAudioPlayer, useAudioPlayerStatus } from \"expo-audio\";\n\nexport default function App() {\n  const player = useAudioPlayer(require(\"./tone.wav\"));\n  const status = useAudioPlayerStatus(player);\n\n  async function playCue() {\n    await player.seekTo(0); // rewind first, otherwise Play would resume after Pause\n    player.play();\n  }\n\n  return (\n    <View style={{ flex: 1, padding: 24, paddingTop: 60, gap: 12 }}>"
+      }
+    ],
+    "qa": [
+      [
+        "What does an audio player manage?",
+        "Loading, playing, pausing and rewinding one audio source."
+      ],
+      [
+        "Why is the cue bundled locally?",
+        "It works offline and needs no network."
+      ],
+      [
+        "What does `seekTo(0)` do?",
+        "Moves playback to the start."
+      ],
+      [
+        "What does pressing Play do after the rewind?",
+        "Starts playing from the start."
+      ],
+      [
+        "Which label shows active playback?",
+        "\"playing\"."
+      ],
+      [
+        "What does Pause request?",
+        "Suspend playback and keep the position."
+      ],
+      [
+        "The label says \"playing\" but you hear nothing. What do you inspect?",
+        "Silent mode, volume, audio focus and output route."
+      ],
+      [
+        "Why can development timing misrepresent performance?",
+        "Development mode adds extra checks; measure a release build."
+      ],
+      [
+        "How should you evaluate a list optimization?",
+        "Measure before and after on the same device and build."
+      ],
+      [
+        "How can a sound-only cue be made more accessible?",
+        "Add a visible status and a transcript or captions."
+      ]
+    ],
+    "activity": "",
+    "modes": {},
+    "prep": "",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 demo, 25 quiz, 5 wrap-up. Keep performance as measurement practice, not a package. Device behavior is not yet recorded on the course baseline.",
+    "wrap": "Explain how a tap becomes sound and a visible label, and why the label comes from the player status. Name the layer you would inspect first if it said \"playing\" with no sound.",
+    "references": [
+      [
+        "expo-audio",
+        "https://docs.expo.dev/versions/latest/sdk/audio/"
+      ]
+    ]
+  },
+  {
+    "n": 16,
+    "title": "Backend alternatives and emerging technologies",
+    "period": "Pre-final",
+    "hook": "Offer a useful study suggestion during an outage.",
+    "targets": "call an endpoint and validate one field, give a fallback that works with no server, explain where a private key belongs, and compare a custom API with a managed backend.",
+    "flow": "Request → Server rule → Validate tip → Fallback",
+    "plain": "The phone asks a campus server for a tip. The server picks one using a rule you can read. If the server cannot be reached, the app uses its own simple rule. The two prefixes (\"Server:\" and \"Offline:\") tell the student which one answered.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Server rule | Plain, explicit logic on the server chooses the tip | A \"magic\" answer nobody can explain |\n| Validate | Check the status and that `tip` is a string | Showing `undefined` |\n| Fallback | A deterministic tip works with no network | A blank screen during an outage |\n| Private keys | A provider key lives in the server's environment, never in the app | A key inside `EXPO_PUBLIC_` is public |\n| Managed backend | Supabase or Firebase give auth and data services; policies and ownership rules are still yours | Assuming a service secures itself |\n| Server runtime | An Expo API route or cloud function still needs a deployed server for real phones | Expecting it to run inside the app |",
+    "textDiagram": "tap -> request /suggest\n   ok + string tip .... \"Server: <tip>\"\n   any failure ........ \"Offline: review your first unfinished task.\"",
+    "traceTable": "| Server | Message | Source |\n|---|---|---|\n| On | Server: Review your first unfinished task. | Practice or real server rule |\n| Off | Offline: review your first unfinished task. | App's own rule |\n| Reply with no `tip` | Offline… | Validation failed, so fallback |\n",
+    "misconception": "\"a provider outage and an empty answer are the same.\" A failed request and an empty but valid reply need different messages. The mobile app calls your campus API; that API can limit requests, remove personal data and choose a fallback before calling any provider.",
+    "mistakes": "- Putting a private key in the app.\n- Skipping the shape check on the reply.\n- Using one message for \"empty\" and \"failed\".",
+    "analogy": "May maibibigay pa ring study tip kahit walang signal. Parang pagtanong sa guro: kung wala siya, may sarili kang checklist.",
+    "useCase": "study suggestions that never leave the student with nothing.",
+    "install": "**Install first.** None.",
+    "expected": "With the practice server on, the message starts with \"Server:\". Stop it and the next press uses \"Offline:\". Add sample task puts a record on the practice server, which the activity needs.",
+    "practice": "Predict what happens if the server returns `{\"tip\": 5}`. Restore the sample before assessment.",
+    "breakdown": "`request(\"/suggest\")` returns the practice server's rule (or the real API's). `getSuggestion` checks the status and the `tip` field. Any failure sets the offline message. The server rule is the line `path === \"/suggest\"` inside the practice server.",
+    "troubleshooting": "If the app always shows Offline with a real API, open `/suggest` in the phone's browser and check the JSON field name.",
+    "sources": [
+      "examples/M16/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 60,
+        "text": "  async function getSuggestion() {\n    try {\n      const response = await request(\"/suggest\");\n      if (!response.ok) throw new Error(\"HTTP \" + response.status);\n      const value = (await response.json()) as { tip?: unknown } | null;\n      // Validate the field before showing it\n      if (typeof value?.tip !== \"string\") throw new Error(\"Bad tip\");\n      setMessage(\"Server: \" + value.tip);\n    } catch {\n      // Any failure uses a rule that works with no network\n      setMessage(OFFLINE_TIP);\n    }\n  }"
+      },
+      {
+        "start": 21,
+        "text": "async function request(path: string, options: RequestOptions = {}): Promise<ApiResponse> {\n  if (API_URL) return fetch(API_URL + path, options);\n  if (!practiceServerUp) throw new Error(\"Network request failed\");\n  const method = options.method ?? \"GET\";\n  const reply = (status: number, body?: unknown): ApiResponse => ({\n    ok: status >= 200 && status < 300,\n    status,\n    json: async () => body,\n  });\n  if (path === \"/suggest\") return reply(200, { tip: \"Review your first unfinished task.\" });\n  if (path === \"/tasks\" && method === \"GET\") return reply(200, practiceTasks);\n  if (path === \"/tasks\" && method === \"POST\") {\n    const title = String(JSON.parse(options.body ?? \"{}\").title ?? \"\").trim();"
+      }
+    ],
+    "qa": [],
+    "activity": "Change the **server rule** so that, when the task list is empty, the tip is different (for example \"Add one small task first.\"). In the practice server, read `practiceTasks.length`. Show the tip for an empty list, the tip for a non-empty list, and your offline fallback. Explain why a private provider key would stay on the server.",
+    "modes": {
+      "1": "**Mode 1 — Offline computer lab.** Before class, the lab PCs need Node 24.18.1, npm 11.16.0, VS Code and a separate copy of the prepared starter including `node_modules`. Use `START-LAB.cmd`; replace only the student's `App.tsx`. No installs in class. The practice server needs no network. Local type-checking passed for this lesson's code on the course baseline; a phone on local Wi-Fi with a compatible Expo Go, or a prepared emulator, still needs a successful [smoke test](../offline-lab/SMOKE-TEST.md). If no display route passes, use Mode 3, not an untested promise. `--tunnel` is an online fallback only.",
+      "2": "**Mode 2 — Prepared personal laptop.** Follow the handout below, bring your laptop and do the activity in class. Submit source, `package.json`, the lockfile, a README with the commands and the actual activity date, success and failure evidence and a brief explanation. Recommended folder or repository: `ADET-M16-LASTNAME` (the instructor confirms the pattern). Do not upload `node_modules`, cache or secrets.",
+      "3": "**Mode 3 — Written alternative (10 points).** Trace the button with the server on and an empty list, on with one task, off, and a reply missing `tip`. Give the message and its source each time, write the changed rule, and explain where the provider key lives. Submit a step-by-step table plus a 150–250-word explanation. It earns the same maximum as the coding activity; no device screenshot is required."
+    },
+    "prep": "For the upcoming **M16 coding meeting**, prepare **your own laptop**, then bring it. The instructor confirms the date and naming pattern.\n\n```powershell\nnpx create-expo-app@latest ADET-M16-LASTNAME --template blank-typescript@sdk-58 --no-agents-md\ncd ADET-M16-LASTNAME\nnpx tsc --noEmit\nnpx expo start\n```\n\nNo extra packages are needed for the core activity. Use the distributed manifest and lockfile for exact versions. Open the app once before class and bring a screenshot or the exact error. Without home internet, prepare on campus Wi-Fi, mobile data or an agreed hotspot, or copy the [prepared starter and dependencies by USB](../offline-lab/README.md). Internet preparation is not graded.",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 guided code, 25 activity, 5 wrap-up. A model solution changes the practice rule to `practiceTasks.length === 0 ? \"Add one small task first.\" : \"Review your first unfinished task.\"`. Use the Add sample task button to move the practice server from an empty list to a non-empty one. Managed backends, GraphQL and experimental features stay as comparison only. Device and network behavior are not yet recorded on the course baseline.",
+    "wrap": "Explain how a request becomes \"Server\" or \"Offline\", and where a secret key would live. Name the layer you would inspect first if the fallback always showed.",
+    "references": [
+      [
+        "Expo API routes",
+        "https://docs.expo.dev/router/web/api-routes/"
+      ]
+    ]
+  },
+  {
+    "n": 17,
+    "title": "Testing, security and release planning",
+    "period": "Pre-final",
+    "hook": "Would a last-minute fix accept an empty task?",
+    "targets": "state a validation rule as a sentence, choose boundary test cases, see why passing tests prove only what they test, and match a change to the right delivery method.",
+    "flow": "Requirement → Test case → Build → Release check",
+    "plain": "A test is an input plus the answer you expect. You run the code, compare, and report PASS or FAIL. A green result only means the cases you wrote passed. Good test cases sit at the edges of the rule.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Rule as a sentence | A title is valid if, after trimming, it has 1 to 80 characters | Code and expectations drift apart |\n| Boundary cases | Test just below, at and just above each limit: 79, 80, 81 | Only testing the middle |\n| Mutation check | Change `<= 80` to `< 80`; a good suite should fail | A suite that cannot detect a defect |\n| Failure matrix | Offline, denied permission, expired session, empty database, malformed input | Only testing the happy path |\n| Secrets | Keep them server-side; an `EXPO_PUBLIC_` variable is readable in the app | Leaking a private key |\n| Delivery method | JS and asset changes can ship by update; native code needs a new build | Waiting for an update to fix a native change |",
+    "textDiagram": "rule -> cases: \" \" false | \"Book\" true | 81 x false  (missing: exactly 80 -> true)\nmutate <=80 to <80  -> 81 still false (passes!)  -> add the 80 case -> now it FAILS, so it catches the defect",
+    "traceTable": "| Input | Expected | With `<= 80` | With `< 80` |\n|---|---|---|---|\n| `\" \"` | false | pass | pass |\n| `\"Book\"` | true | pass | pass |\n| 81 characters | false | pass | pass |\n| exactly 80 characters | true | pass | **fail** |\n",
+    "misconception": "\"all green means it works.\" It means these cases passed. Reproduce a reported defect before changing code.",
+    "mistakes": "- No test at the exact boundary.\n- Letting an always-true function pass most cases.\n- Shipping a native change as a JS update.",
+    "analogy": "Kapag green lahat, tingnan pa rin kung anong input ang hindi nasubukan. Parang pagsusuri ng timbangan: sinubukan mo ang 1 kilo at 10 kilos, pero paano kapag eksaktong 5?",
+    "useCase": "a release checklist for a small campus app.",
+    "install": "**Install first.** None.",
+    "expected": "The three supplied cases show PASS. Add the exact 80-character case (`\"x\".repeat(80)`, expected true) before the deliberate mutation.",
+    "practice": "Add the 80-character case, then mutate `<=` to `<` and watch it fail. Restore the sample.",
+    "breakdown": "`isValidTitle` trims, then checks the length. `testCases` is a list of named inputs with their expected answers. The screen compares the real result with the expectation and shows PASS or FAIL.",
+    "troubleshooting": "A passing suite covers only the supplied cases. Reproduce a reported defect before optimizing.",
+    "sources": [
+      "examples/M17/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 4,
+        "text": "function isValidTitle(text: string) {\n  const trimmed = text.trim();\n  return trimmed.length > 0 && trimmed.length <= 80;\n}\n\ntype TestCase = { name: string; input: string; expected: boolean };\n\nconst testCases: TestCase[] = [\n  { name: \"whitespace only\", input: \" \", expected: false },\n  { name: \"normal title\", input: \"Book\", expected: true },\n  { name: \"81 characters\", input: \"x\".repeat(81), expected: false },\n];\n"
+      },
+      {
+        "start": 11,
+        "text": "const testCases: TestCase[] = [\n  { name: \"whitespace only\", input: \" \", expected: false },\n  { name: \"normal title\", input: \"Book\", expected: true },\n  { name: \"81 characters\", input: \"x\".repeat(81), expected: false },\n];\n\nexport default function App() {\n  return (\n    <View style={{ flex: 1, padding: 24, paddingTop: 60, gap: 12 }}>\n      {testCases.map((testCase, index) => (\n        <Text key={testCase.name}>\n          Case {index + 1} ({testCase.name}):{\" \"}\n          {isValidTitle(testCase.input) === testCase.expected ? \"PASS\" : \"FAIL\"}"
+      }
+    ],
+    "qa": [
+      [
+        "What is a boundary test?",
+        "A test at the edge of a rule, such as the exact limit."
+      ],
+      [
+        "What does a release candidate represent?",
+        "A build believed ready to ship, pending the final checks."
+      ],
+      [
+        "What is a runtime version used for?",
+        "To decide which JavaScript updates are compatible with which native build."
+      ],
+      [
+        "Should a whitespace-only title pass?",
+        "No; it trims to empty."
+      ],
+      [
+        "Should \"Book\" pass?",
+        "Yes."
+      ],
+      [
+        "Should 81 characters pass?",
+        "No; it is over 80."
+      ],
+      [
+        "Why might a JavaScript update fail to supply a new native library?",
+        "Native code is inside the installed binary, which a JS update cannot change."
+      ],
+      [
+        "Why is a private key in an `EXPO_PUBLIC_` variable unsafe?",
+        "It is bundled into the app and readable by anyone."
+      ],
+      [
+        "What should precede store submission?",
+        "A release rehearsal, tests, and a review of store rules and privacy disclosures."
+      ],
+      [
+        "When is a new binary needed?",
+        "When a native dependency, permission or runtime version changes."
+      ]
+    ],
+    "activity": "",
+    "modes": {},
+    "prep": "",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 guided code, 25 quiz, 5 wrap-up. Unit-test libraries, EAS and store publishing are discussion only; no paid publishing or subscription integration is required. Device behavior is not yet recorded on the course baseline.",
+    "wrap": "Explain how a requirement becomes a test case and why the 80-character case matters. Name the layer you would inspect first if the checks all passed but a user reported a bug.",
+    "references": [
+      [
+        "Runtime versions",
+        "https://docs.expo.dev/eas-update/runtime-versions/"
+      ]
+    ]
+  },
+  {
+    "n": 18,
+    "title": "Solo project integration",
+    "period": "Pre-final",
+    "hook": "What can one student deliver end to end?",
+    "targets": "choose one campus problem and one user action that solves it, name who owns each piece of state, integrate validation, persistence and failure handling, and write evidence another student can reproduce.",
+    "flow": "User action → Validate → Persist → Verify",
+    "plain": "One complete, working flow is worth more than many half-finished screens. Pick one problem, one action and one place the data lives. Then prove it: create a record, restart, refresh, and see it again. Prove the failure too: stop the server and show that the screen still makes sense.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Acceptance criterion | One sentence that says when the feature is done, for example \"a finished errand can be reopened\" | Endless features, no finish line |\n| State owner | The search field belongs to the screen, the stored task to the backend, the \"Loading\" text to the request | Two copies of the same data |\n| Validate at the edge | The app checks input and the server checks again | Trusting only the client |\n| Verify persistence | Create, restart, refresh, see it again | \"It worked once\" |\n| Failure without loss | A failed request leaves the existing list on screen | A cleared list after an error |\n| Reproducible notes | Setup commands, seed data and a short test checklist | \"Works on my laptop\" |",
+    "textDiagram": "user action -> validate (client) -> API validates -> store -> reload -> screen\n                                          failure -> message, list unchanged",
+    "traceTable": "| Step | Screen | Reason |\n|---|---|---|\n| Add \"Photocopy ID\" | Loaded 1 | Written and reloaded |\n| Show unfinished | 1 row | Derived filter, data unchanged |\n| Stop server, Refresh | Network error, list still shown | The `catch` does not clear `tasks` |\n| Start server, Refresh | Loaded 1 | Source of truth restored |\n",
+    "misconception": "\"more features means a better project.\" A single flow with a success case, an invalid input and a failure case is easier to defend than many untested screens.",
+    "mistakes": "- Starting several features and finishing none.\n- Clearing the list when a request fails.\n- Skipping the notes that let another student run the project.",
+    "analogy": "Mas madaling patunayan ang isang buong gumaganang flow kaysa maraming kalahating screen. Parang isang buong ulam na luto at natikman, kaysa limang ulam na hilaw.",
+    "useCase": "a personal errands tracker that survives a restart.",
+    "install": "**Install first.** None. The practice server needs no package or network.",
+    "expected": "A personal errand appears after creating and refreshing. A failed request shows feedback and the existing screen remains usable.",
+    "practice": "Write one acceptance criterion for your own idea and say which state value each person or system owns.",
+    "breakdown": "This is the M08 CRUD screen plus a derived \"unfinished\" filter. `callApi` validates the reply before `setTasks`. The `catch` leaves `tasks` as it was. `visibleTasks` is computed, so the backend still owns the records.",
+    "troubleshooting": "If the screen works only until you restart the client, trace whether the POST actually reached the API and what the reload returned.",
+    "sources": [
+      "examples/M18/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 61,
+        "text": "  async function callApi(method: \"GET\" | \"POST\" | \"PATCH\" | \"DELETE\", id = \"\") {\n    setBusy(true);\n    try {\n      if (method !== \"GET\") {\n        const response = await request(\"/tasks\" + (id ? \"/\" + id : \"\"), {\n          method,\n          headers: { \"Content-Type\": \"application/json\" },\n          body:\n            method === \"DELETE\"\n              ? undefined\n              : JSON.stringify(method === \"POST\" ? { title } : { done: true }),\n        });\n        if (!response.ok) throw new Error(\"HTTP \" + response.status);"
+      },
+      {
+        "start": 21,
+        "text": "async function request(path: string, options: RequestOptions = {}): Promise<ApiResponse> {\n  if (API_URL) return fetch(API_URL + path, options);\n  if (!practiceServerUp) throw new Error(\"Network request failed\");\n  const method = options.method ?? \"GET\";\n  const reply = (status: number, body?: unknown): ApiResponse => ({\n    ok: status >= 200 && status < 300,\n    status,\n    json: async () => body,\n  });\n  if (path === \"/tasks\" && method === \"GET\") return reply(200, practiceTasks);\n  if (path === \"/tasks\" && method === \"POST\") {\n    const title = String(JSON.parse(options.body ?? \"{}\").title ?? \"\").trim();\n    if (title === \"\") return reply(422, { error: \"title is required\" });"
+      }
+    ],
+    "qa": [],
+    "activity": "Implement **your own domain feature** on top of this checkpoint (for example a priority flag, a due text or a category). Submit a short diagram, the change, the run commands, a persistent result and failure evidence, and one acceptance criterion you tested.",
+    "modes": {
+      "1": "**Mode 1 — Offline computer lab.** Before class, the lab PCs need Node 24.18.1, npm 11.16.0, VS Code and a separate copy of the prepared starter including `node_modules`. Use `START-LAB.cmd`; replace only the student's `App.tsx`. No installs in class. The practice server needs no network. Local type-checking passed for this lesson's code on the course baseline; a phone on local Wi-Fi with a compatible Expo Go, or a prepared emulator, still needs a successful [smoke test](../offline-lab/SMOKE-TEST.md). If no display route passes, use Mode 3, not an untested promise. `--tunnel` is an online fallback only.",
+      "2": "**Mode 2 — Prepared personal laptop.** Follow the handout below, bring your laptop and do the activity in class. Submit source, `package.json`, the lockfile, a README with the commands and the actual activity date, success and failure evidence and a brief explanation. Recommended folder or repository: `ADET-M18-LASTNAME` (the instructor confirms the pattern). Do not upload `node_modules`, cache or secrets.",
+      "3": "**Mode 3 — Written alternative (10 points).** Trace your chosen action through validate, API, storage and verify, with one failure. Give one acceptance criterion, the fields that identify a record, and the status codes you expect. Submit a step-by-step table plus a 150–250-word explanation. It earns the same maximum as the coding activity; no device screenshot is required."
+    },
+    "prep": "For the upcoming **M18 coding meeting**, prepare **your own laptop**, then bring it. The instructor confirms the date and naming pattern.\n\n```powershell\nnpx create-expo-app@latest ADET-M18-LASTNAME --template blank-typescript@sdk-58 --no-agents-md\ncd ADET-M18-LASTNAME\nnpx tsc --noEmit\nnpx expo start\n```\n\nNo extra packages are needed for the core activity. Use the distributed manifest and lockfile for exact versions. Open the app once before class and bring a screenshot or the exact error. Without home internet, prepare on campus Wi-Fi, mobile data or an agreed hotspot, or copy the [prepared starter and dependencies by USB](../offline-lab/README.md). Internet preparation is not graded.",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 guided code, 25 activity, 5 wrap-up. Keep the feature small. Accept the practice server for the in-class demo but ask students to say plainly that it resets when the app restarts; the persistence claim needs a real backend. Native features are optional and only after the core works. Device and network behavior are not yet recorded on the course baseline.",
+    "wrap": "Explain, in order, how your action reaches storage and returns, and which state each part owns. Name the layer you would inspect first if the record vanished after a restart.",
+    "references": [
+      [
+        "React Native networking",
+        "https://reactnative.dev/docs/network"
+      ]
+    ]
+  },
+  {
+    "n": 19,
+    "title": "Finals rehearsal and repair",
+    "period": "Finals",
+    "hook": "A form looks finished but accepts spaces.",
+    "targets": "reproduce a bug with the smallest failing input, decide whether it belongs to the screen, the API or the device, make one repair, and retest both the success and the failure path.",
+    "flow": "Reproduce → Isolate → Repair → Retest",
+    "plain": "Fixing a bug starts with making it happen on purpose. You find the smallest input that fails, work out which layer is wrong, change one thing and run the same input again. Writing the steps down is what makes the repair believable.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Reproduce | The smallest failing input, written down | Guessing at a fix |\n| Isolate | Is it the screen, the API or the device? | Changing three layers at once |\n| Repair log | Three columns: input, expected, observed | Memory instead of evidence |\n| Retest | Run the same inputs again, success and failure | \"It seems fine now\" |\n| Type vs runtime | A compile-time type does not validate a network reply | Trusting TypeScript for outside data |\n| Seed data | Use a known record, not a shared class database | Results nobody can repeat |",
+    "textDiagram": "reproduce -> isolate (screen? API? device?) -> one repair -> retest same inputs",
+    "traceTable": "| Input | Expected | Fixed version | Faulty copy (no trim) |\n|---|---|---|---|\n| (empty) | Rejected | Rejected | Rejected |\n| three spaces | Rejected | Rejected | **Accepted** |\n| `  Book  ` | Accepted | Accepted | Accepted |\n",
+    "misconception": "\"the compiler would have caught it.\" A type such as `string` accepts spaces and any text a server sends. Validation must run at runtime where the data enters.",
+    "mistakes": "- Changing several things before retesting.\n- Passing a handler call (`onPress={go()}`) instead of a function, which runs it during rendering.\n- Not recording the input that failed.",
+    "analogy": "Alamin muna kung paano ulitin ang bug bago galawin ang code. Parang doktor: itatanong muna kung kailan sumasakit bago magbigay ng gamot.",
+    "useCase": "rehearsing the repair step of your solo project.",
+    "install": "**Install first.** None.",
+    "expected": "Spaces give Rejected. A task with surrounding spaces gives Accepted.",
+    "practice": "On a separate copy, remove `.trim()` and fill the repair log (input, expected, observed). Restore the baseline.",
+    "breakdown": "`checkTitle` is the single rule. The button passes a function to `onPress`, which runs only when tapped. The message line shows the result.",
+    "troubleshooting": "If tapping does nothing, verify the callback runs, then trace the value the condition reads.",
+    "sources": [
+      "examples/M19/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 5,
+        "text": "function checkTitle(text: string) {\n  return text.trim() ? \"Accepted\" : \"Rejected\";\n}\n\nexport default function App() {\n  const [input, setInput] = useState(\"\");\n  const [message, setMessage] = useState(\"\");\n\n  return (\n    <View style={{ flex: 1, padding: 24, paddingTop: 60, gap: 12 }}>\n      <TextInput placeholder=\"Task\" value={input} onChangeText={setInput} />\n      {/* Pass a function, do not call it while rendering */}\n      <Button title=\"Check\" onPress={() => setMessage(checkTitle(input))} />"
+      }
+    ],
+    "qa": [
+      [
+        "Where is a press handler registered?",
+        "On the component's event prop, such as `onPress`."
+      ],
+      [
+        "What does `trim` remove?",
+        "Leading and trailing whitespace."
+      ],
+      [
+        "Which boundary checks incoming JSON?",
+        "Runtime validation where data enters (client reply check and server); not TypeScript."
+      ],
+      [
+        "What does a blank string display?",
+        "Rejected."
+      ],
+      [
+        "What does a title with surrounding spaces and real text display?",
+        "Accepted."
+      ],
+      [
+        "What changes if `trim` is removed, for an input of spaces only?",
+        "The spaces become truthy text, so it is Accepted, which is the bug."
+      ],
+      [
+        "Why does calling a handler during rendering cause trouble?",
+        "It runs on every render and can trigger repeated updates."
+      ],
+      [
+        "A valid save disappears after restarting. What do you inspect?",
+        "The persistence layer: storage, API or database, not the label."
+      ],
+      [
+        "How do you demonstrate a personal repair?",
+        "Same input before and after, plus an explanation of the changed line."
+      ],
+      [
+        "What takes priority before the practical?",
+        "One core flow that works, with a success path and a failure path."
+      ]
+    ],
+    "activity": "",
+    "modes": {},
+    "prep": "",
+    "projectTable": "",
+    "essays": "",
+    "instructor": "Pacing: 5 review, 15 explanation, 10 guided code, 25 quiz, 5 wrap-up. The summative and periodical exams are separate slots. Use known seed records, not a shared class database. Device behavior is not yet recorded on the course baseline.",
+    "wrap": "Explain how you would take a reported bug from \"Reproduce\" to \"Retest\" on your own project. Name the layer you would inspect first if a valid save disappeared.",
+    "references": [
+      [
+        "Debugging",
+        "https://reactnative.dev/docs/debugging"
+      ]
+    ]
+  },
+  {
+    "n": 20,
+    "title": "Applied knowledge for the mini-capstone defense",
+    "period": "Finals",
+    "hook": "Can you explain your design with evidence?",
+    "targets": "answer scenario questions in one or two sentences, trace one flow from tap to storage and back, and describe a failure with a test and evidence a panel could inspect.",
+    "flow": "requirement → design choice → observable result → failure check",
+    "plain": "A good defense names the user's problem, the one decision you made, what the panel can see, and what happens when something fails. *Paano mo patutunayan na gumana?* Point to the screen, the record, the trace or the test that settles the question.",
+    "conceptTable": "| Defense habit | Why it helps |\n|---|---|\n| Name the input and the expected result | The panel can check you |\n| Name the layer (screen, API, storage, device) | Shows you can isolate a problem |\n| Show one success and one failure | Shows you tested more than the happy path |\n| Say what you would change and what must stay fixed | Shows you understand the contract |",
+    "textDiagram": "",
+    "traceTable": "",
+    "misconception": "",
+    "mistakes": "",
+    "analogy": "",
+    "useCase": "",
+    "install": "",
+    "expected": "",
+    "practice": "",
+    "breakdown": "",
+    "troubleshooting": "",
+    "sources": [],
+    "excerpts": [],
+    "qa": [
+      [
+        "A task screen stores its input in a normal local variable. What should own the changing input?",
+        "State, such as `useState` (M02, M03)."
+      ],
+      [
+        "Two cards should show independent counters. Where should each count live?",
+        "In each card's own component state (M04)."
+      ],
+      [
+        "Filtering changes the row order. What key should identify the edited task?",
+        "The record's stable ID, not its row position (M06)."
+      ],
+      [
+        "A detail link opens on a fresh launch. What information should the route carry?",
+        "The stable record ID in the route (M05)."
+      ],
+      [
+        "The phone calls `localhost` but the API runs on a PC. Which address should the phone use?",
+        "The PC's network address or a reachable host name; `localhost` is the phone itself (M07)."
+      ],
+      [
+        "GET returns HTTP 404. Why might `fetch` still fulfill?",
+        "An HTTP error response can still fulfill `fetch`; check `response.ok`. Network failures and cancellation can reject it (M07)."
+      ],
+      [
+        "A JSON response lacks `title`. What check is missing?",
+        "Runtime validation of the response shape (M07, M19)."
+      ],
+      [
+        "A task list returns an empty array. What should the UI display?",
+        "An empty state such as \"No tasks yet\", not an error (M07)."
+      ],
+      [
+        "A retry after an uncertain POST creates duplicates. Suggest a recovery.",
+        "Reload before retrying; use a client-made operation ID so the server can ignore a repeat (M08, M09, M10)."
+      ],
+      [
+        "Where should the MongoDB URI or SQL password be stored?",
+        "In the server's environment, never in the app (M07, M08)."
+      ],
+      [
+        "How can one mobile screen use either database track?",
+        "Both servers follow one API contract and return the same JSON; only the base URL differs (M08)."
+      ],
+      [
+        "How would you prove a task survived beyond React state?",
+        "Restart the app and reload from the API, or open a second client (M08)."
+      ],
+      [
+        "A cached count stays stale after saving. Which action updates it?",
+        "Invalidate the query key and refetch (M10)."
+      ],
+      [
+        "Which storage suits an unsent local draft?",
+        "Local key/value storage (M09)."
+      ],
+      [
+        "A signed-in user changes the requested record ID. Which layer checks ownership?",
+        "The server/backend (M11)."
+      ],
+      [
+        "Camera permission is denied. How can a report still be completed?",
+        "A text-only path that does not need the photo (M12)."
+      ],
+      [
+        "A reminder was scheduled. What additional evidence demonstrates delivery?",
+        "Seeing the notification on the device after backgrounding, or a recorded response when tapped (M13)."
+      ],
+      [
+        "A feature needs a native library missing from Expo Go. Which build should you prepare?",
+        "A development build (M12, M13, M17)."
+      ],
+      [
+        "At large font size a button label clips. Give a practical fix.",
+        "Let the text wrap, remove fixed heights, allow scrolling and test with larger fonts (M04)."
+      ],
+      [
+        "A validator accepts titles of 1 to 80 characters. Which pair of inputs tests the upper boundary?",
+        "80 characters accepted and 81 characters rejected (M17)."
+      ]
+    ],
+    "activity": "",
+    "modes": {},
+    "prep": "",
+    "projectTable": "",
+    "essays": "Allow about 15 minutes per essay. Write one or two focused paragraphs each, using your proposed project where possible.\n\n1. Choose one campus problem and defend your mobile design. Trace a tap from the screen through validation and the API to a SQL row or MongoDB document, then back to the UI. Justify your chosen storage and name one decision you could change without changing the API contract.\n2. Your demo phone loses its connection immediately after Save. Explain what the app knows, what the student sees, and how to recover without silently duplicating a record. Describe a reproducible test and the evidence you would show the panel.\n\n**Essay rubric (5 points each).**\n\n| Criterion | Points |\n|---|---:|\n| Correct trace or recovery steps in order, with the layer named | 2 |\n| Justified choice and what could change without breaking the contract | 1 |\n| A reproducible test and the evidence shown | 1 |\n| Clear, specific writing tied to a real project | 1 |\n\nSuggested score: quiz 20 points plus 5 per essay, 30 total. Keep both essays as rehearsal notes for [Module 21](ADET_M21.md). The summative and periodical have separate slots.\n\n### Instructor notes\n\nPacing: 5 introduction, 20 quiz, 30 essays, 5 wrap-up. Accept any answer that names the idea in the key. Essay 2 should mention that the app cannot know whether the server saved the record, so it reloads or checks before retrying. Device behavior is not recorded for this module.",
+    "instructor": "Pacing: 5 introduction, 20 quiz, 30 essays, 5 wrap-up. Accept any answer that names the idea in the key. Essay 2 should mention that the app cannot know whether the server saved the record, so it reloads or checks before retrying. Device behavior is not recorded for this module.",
+    "wrap": "",
+    "references": []
+  },
+  {
+    "n": 21,
+    "title": "Mini-capstone announcement and solo project readiness",
+    "period": "Finals",
+    "hook": "Could another student run your project from the submitted folder?",
+    "targets": "run your project from a clean start, show a success case and a failure case, explain one of your own design choices, and hand the project over so someone else can run it.",
+    "flow": "Clean start → Demo → Failure case → Handoff",
+    "plain": "A project is finished when someone else can run it and see it work, including when it fails. Rehearse with the real folder you will submit, not with the copy on your laptop's desktop. Tick a step only after you have shown evidence for it.",
+    "conceptTable": "| Concept | Why it exists / how it works | If misunderstood |\n|---|---|---|\n| Clean start | Follow your own README on another prepared machine | Commands that only work on your laptop |\n| Persistent save | A fresh client can fetch what you saved | A demo that works until it restarts |\n| Failure case | Name the input and the observed response | A demo with no failure shown |\n| Handoff package | Client, API, schema or seed steps, an example config **without secrets**, commands, references, known limits | Missing files and leaked keys |\n| Personal contribution | One design choice and one change you can make live | \"I only copied the sample\" |\n| Honest limits | Name what your project does not do | Overclaiming |",
+    "textDiagram": "clean start -> demo (1 min name, 2 min working path) -> failure (1 min) -> trace your change (1 min)\ntick each item only after showing evidence",
+    "traceTable": "| Rehearsal step | Evidence a panel can inspect |\n|---|---|\n| Clean launch | Started from the submitted README |\n| Valid save and reload | Same record visible from a second client or after restart |\n| Invalid input rejected | The input and the response |\n| Failure and recovery | Server stopped, screen still usable |\n| Explain personal change | The line you changed and why |\n",
+    "misconception": "\"the checklist proves my project works.\" It records your rehearsal. Only the evidence you show does that. Use invented student information, never real data.",
+    "mistakes": "- A project that depends on a local absolute path.\n- Including secrets or `node_modules` in the submission.\n- Ticking the checklist without evidence.",
+    "analogy": "Kapag kailangan pang hulaan ng kaklase ang command, idagdag iyon sa README. Parang resipe: kung kailangan pang tawagan ang nagluto, kulang ang pagkakasulat.",
+    "useCase": "the final five-minute rehearsal of your solo project.",
+    "install": "**Install first.** None for the checklist.",
+    "expected": "Tapping each item advances the count to 5/5. Tapping an item again unchecks it. The count records your rehearsal, not automated proof.",
+    "practice": "Run the five-minute demo from a copy of your submitted folder, with a classmate following only your README.",
+    "breakdown": "`steps` lists the five things to show. `toggleStep` adds a step to `completed` or removes it. The screen shows `completed.length` out of `steps.length`.",
+    "troubleshooting": "A project that depends on a local absolute path may work only on its author's machine. Rehearse with the submitted folder.",
+    "sources": [
+      "examples/M21/App.tsx"
+    ],
+    "excerpts": [
+      {
+        "start": 15,
+        "text": "  function toggleStep(step: string) {\n    setCompleted((current) =>\n      current.includes(step) ? current.filter((item) => item !== step) : [...current, step],\n    );\n  }\n\n  return (\n    <View style={{ flex: 1, padding: 24, paddingTop: 60, gap: 12 }}>\n      {steps.map((step) => (\n        <Button\n          key={step}\n          title={(completed.includes(step) ? \"✓ \" : \"○ \") + step}\n          onPress={() => toggleStep(step)}"
+      },
+      {
+        "start": 23,
+        "text": "      {steps.map((step) => (\n        <Button\n          key={step}\n          title={(completed.includes(step) ? \"✓ \" : \"○ \") + step}\n          onPress={() => toggleStep(step)}\n        />\n      ))}\n      <Text>\n        Rehearsed {completed.length}/{steps.length}\n      </Text>\n    </View>\n  );\n}"
+      }
+    ],
+    "qa": [],
+    "activity": "Submit your personal runnable project, a five-minute demo and a recorded clean-start check. Include one repaired or gracefully handled failure. Your instructor gives the rubric for the actual solo mini-capstone separately.",
+    "modes": {},
+    "prep": "",
+    "projectTable": "| Solo project idea | How to apply the principle | Defense demonstration |\n|---|---|---|\n| 1. Library seat requests | Server-side validation (M08). Send the seat ID to the API and enforce one reservation per seat and time slot in the database. | Request the same slot from two clients. Refresh both and show that only one reservation exists. |\n| 2. Campus maintenance reports | Permission-aware design (M12). Make the description required and the photo optional. Keep typed text when camera access is denied. | Deny camera permission halfway through a report, submit it and retrieve the description. |\n| 3. Study planner | Local drafts and server state (M09, M10). Save an unfinished task on the device. After a successful POST, clear the draft and refresh the server list. | Close the app mid-draft, restore it, then submit and show the updated count. |\n| 4. Campus office directory | File-based routing (M05, M06). Give each office a stable ID and use that ID in its detail route, even when the directory is filtered. | Open a detail link directly, then try a made-up ID and show the recovery screen. |\n| 5. Barangay supply checklist | Immutable list updates (M02, M06, M08). Mark a supply as packed by its record ID and persist that change through the API. | Filter the list, pack one item, then clear the filter and reload. Check that only the intended item changed. |\n| 6. Study-break reminder | Notification lifecycle (M13). Keep the schedule ID so editing a reminder cancels the old schedule before creating the new one. | Schedule two different times for the same reminder. Show that only the revised reminder remains pending. |\n| 7. Campus meetup card | Native handoff (M14). Build a share message from the selected venue and keep a readable address on screen for students who dismiss the chooser. | Open the share sheet, cancel it, then show that the selected venue and address are still available. |\n| 8. Language practice flashcards | Media state and accessibility (M03, M15). Pair a bundled pronunciation clip with its transcript. Drive the playback label from player status. | Play and pause one card, then mute the phone and demonstrate how the transcript preserves the lesson. |\n| 9. Club expense notebook | Input validation (M04, M08, M17). Check each amount in both the form and the API before saving the expense in integer centavos. | Submit a valid expense, then send a negative amount directly to the API. Reload and verify that the total stayed correct. |\n| 10. Student equipment loans | Authorization (M11). Have the API derive the borrower from a verified session and check ownership before extending a loan. | Use two test accounts. Change the loan ID in the second account's request and show that the server refuses the extension. |\n",
+    "essays": "",
+    "instructor": "Pacing: 5 announcement, 15 explanation, 10 guided checklist, 25 rehearsal, 5 wrap-up. Confirm the date, rubric and any lab setup for the real defense. Decide in advance what a student with no runnable device may submit. Device behavior is not yet recorded on the course baseline.",
+    "wrap": "Explain how your project moves from a clean start to a handoff another student can run. Name the layer you would inspect first if a classmate could not start it.",
+    "references": [
+      [
+        "Expo build introduction",
+        "https://docs.expo.dev/build/introduction/"
+      ]
+    ]
+  }
+]

@@ -1,0 +1,12 @@
+const {chromium}=require('C:/Users/Someone/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url');
+const root=path.resolve(__dirname,'..'),out=path.join(__dirname,'assets/continuation');fs.mkdirSync(out,{recursive:true});
+const records=JSON.parse(fs.readFileSync(path.join(root,'instructor/continuation-2026-11-24/lesson-data.json'),'utf8'));
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+(async()=>{const b=await chromium.launch({channel:'msedge',headless:true});try{const p=await b.newPage({viewport:{width:1040,height:760}});
+ await p.goto(pathToFileURL(path.join(__dirname,'ADET_M01_slides.html')).href);await p.screenshot({path:path.join(out,'reference-m01.png'),animations:'disabled'});
+ for(const d of records){const text=d.sources.length?(d.excerpts[0]?.text||fs.readFileSync(path.join(root,d.sources[0]),'utf8').split('\n').slice(0,10).join('\n')):d.qa.slice(0,3).map(([q],i)=>`${i+1}. ${q}`).join('\n\n');const label=d.sources.length?'React Native App.tsx · source excerpt':'Defense questions · lesson excerpt';
+ await p.setContent(`<html><head><style>body{margin:0;background:#1a1430;color:#f1ecff;padding:28px;font:34px/1.5 'Segoe UI',sans-serif}h1{font-size:34px;margin:0 0 20px}pre{font:36px/1.5 Consolas,monospace;margin:0;padding:24px;background:#0c0914;border:1px solid #78638f;white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body><h1>${esc(label)}</h1><pre>${esc(text.split('\n').slice(0,8).join('\n'))}</pre></body></html>`);
+ await p.locator('body').screenshot({path:path.join(out,`m${String(d.n).padStart(2,'0')}-source.png`)});
+ }console.log('Captured reference style and 16 source images; no image is presented as a native-device result.');
+}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
