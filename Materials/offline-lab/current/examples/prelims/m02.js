@@ -1,0 +1,11 @@
+const price = 25;
+const quantity = 3;
+const total = price * quantity;
+let budget = 100;
+budget -= total;
+console.log(total, budget);
+console.log(7 / 2, 7 % 2, 2 ** 3);
+console.log(2 + 3 * 4, (2 + 3) * 4);
+console.log(5 === "5", Number("5") === 5);
+console.log(total <= 100 && quantity > 0);
+console.log("25" + 5, Number("25") + 5);

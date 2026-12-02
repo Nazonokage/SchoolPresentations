@@ -1,0 +1,11 @@
+const student = "Mika";
+let budget = 100;
+budget = 80;
+const priceText = "25";
+const price = Number(priceText);
+let result;
+const selection = null;
+console.log(student, budget);
+console.log(typeof priceText, typeof price);
+console.log(typeof result, selection === null);
+console.log(Number.isNaN(Number("hello")));
