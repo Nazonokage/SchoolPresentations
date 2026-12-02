@@ -22,6 +22,8 @@ Updated 2026-11-16. Existing uploads and earlier README versions are preserved.
 | [Information Assurance and Security 1](https://github.com/Nazonokage/SchoolPresentations/tree/Information_Assurance_and_Security_1/Materials) | 39 |
 | [Information Assurance and Security 2](https://github.com/Nazonokage/SchoolPresentations/tree/Information_Assurance_and_Security_2/Materials) | 23 |
 | [Programming Fundamentals](https://github.com/Nazonokage/SchoolPresentations/tree/Programming_Fundamentals/Materials) | 2 |
+| [Software Design](https://github.com/Nazonokage/SchoolPresentations/tree/Software_Design/Materials) | 45 |
+| [System Administration and Maintenance](https://github.com/Nazonokage/SchoolPresentations/tree/System_Administration_and_Maintenance/Materials) | 40 |
 
 ## Organization
 
