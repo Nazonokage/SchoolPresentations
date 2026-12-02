@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Module 6: Processes and Log Analysis</title>
+<style>
+/* ===== THEME TOKENS: replace these per deck (see references/design-rules.md) ===== */
+:root{
+  color-scheme:light dark;
+  --bg:#f6f5f2; --panel:#ffffff; --panel2:#ecebe6; --tx:#1b1b1f; --mu:#5a5a63;
+  --accent:#2f5fd0; --accent-hover:#234aa6;
+  --ok:#1f7a3d; --bad:#b3261e; --warn:#8a5a00; --line:#c9c7bf;
+  --code-bg:#15151a; --code-tx:#e8e8ee; --code-bar:#23232b;
+  --k:#d8b4fe; --s:#86efac; --n:#fdba74; --f:#7dd3fc; --c:#8b8ba0;
+  --font-display:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-body:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#101114; --panel:#1a1c21; --panel2:#23262d; --tx:#eceef2; --mu:#a9aebb;
+    --accent:#7aa2ff; --accent-hover:#5c86ec;
+    --ok:#5fd48a; --bad:#ff8c84; --warn:#f0c15a; --line:#343842;
+  }
+}
+/* ===== BASE (usually unchanged) ===== */
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--accent) var(--bg)}
+@supports not (scrollbar-color:auto){
+  ::-webkit-scrollbar{width:14px;height:14px}
+  ::-webkit-scrollbar-track{background:var(--bg);border:2px solid var(--line)}
+  ::-webkit-scrollbar-thumb{background:var(--accent);border:3px solid var(--bg);border-radius:8px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--accent-hover)}
+  ::-webkit-scrollbar-corner{background:var(--bg)}
+}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:18px/1.6 var(--font-body);overflow:hidden}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#bar{position:fixed;top:0;left:0;height:4px;width:0;background:var(--accent);z-index:9;transition:width 350ms var(--ease)}
+#ctr{position:fixed;right:18px;bottom:12px;font-size:16px;color:var(--mu);z-index:9}
+.s{position:absolute;inset:0;padding:36px 7vw 52px;overflow:auto;opacity:0;visibility:hidden;transform:translateX(36px);
+  transition:opacity 350ms var(--ease),transform 350ms var(--ease),visibility 0s linear 350ms;scrollbar-gutter:stable}
+.s.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.s.prev{transform:translateX(-36px)}
+@media (prefers-reduced-motion:reduce){.s,.s.prev{transform:none}#bar{transition:none}.spin{animation:none!important}}
+.eb{font-size:17px;font-weight:600;color:var(--accent);margin:0 0 2px}
+h1,h2{font-family:var(--font-display);margin:.1em 0 .5em;line-height:1.15}
+h1{font-size:clamp(34px,5vw,54px)}h2{font-size:clamp(28px,3.4vw,40px)}
+h3{margin:0 0 .3em;font-size:20px;font-family:var(--font-display)}
+p{margin:.3em 0}ul,ol{margin:.3em 0;padding-left:1.2em}li{margin:.25em 0}
+.g2,.g3{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2>*,.g3>*{min-width:0}.mt{margin-top:18px}
+@media (max-width:800px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+.c{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;min-width:0}
+.c.pend{border-color:var(--warn)}
+code,.k{font-family:var(--font-mono);font-size:16px;background:var(--panel2);padding:1px 6px;border-radius:5px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mu{color:var(--mu)}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--panel2)}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:center;min-height:68vh}
+@media (max-width:800px){.hero{grid-template-columns:minmax(0,1fr)}}
+.opts{display:block;color:var(--mu)}
+.q2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+.q2>.c:last-child:nth-child(odd){grid-column:1/-1;justify-self:center;width:calc(50% - 10px)}
+@media (max-width:800px){.q2{grid-template-columns:minmax(0,1fr)}.q2>.c:last-child:nth-child(odd){width:auto}}
+/* SVG: author viewBox ~480 wide, font-size >=17; use these classes so diagrams follow the theme */
+svg{display:block;margin:auto;width:100%;height:auto;max-height:clamp(220px,40vh,340px)}
+.sv-box{fill:var(--panel);stroke:var(--line);stroke-width:2}.sv-hl{fill:var(--panel2);stroke:var(--accent);stroke-width:2}
+.sv-ok{fill:var(--panel);stroke:var(--ok);stroke-width:2}.sv-bad{fill:var(--panel);stroke:var(--bad);stroke-width:2}
+.sv-tx{fill:var(--tx);font-size:17px}.sv-mu{fill:var(--mu);font-size:17px}.sv-line{stroke:var(--accent);stroke-width:2;fill:none}
+.svwrap{overflow-x:auto;max-width:100%;scrollbar-gutter:stable}
+/* Buttons: tactile press */
+.btn{font:600 16px var(--font-body);color:var(--tx);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 14px;
+  cursor:pointer;box-shadow:0 4px 0 var(--line);transform:translateY(0);transition:transform 120ms var(--ease),box-shadow 120ms var(--ease)}
+.btn:active{transform:translateY(4px);box-shadow:0 0 0 var(--line)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}.btn.done{color:var(--ok);transform:translateY(4px);box-shadow:inset 0 3px 6px var(--line)}
+@media (hover:hover) and (pointer:fine){.btn:not([disabled]):hover{border-color:var(--accent)}}
+/* Code cards: <div class="code" data-lang="js|ts|tsx|py|sh|json|none" data-name="file"><pre>escaped code</pre></div> */
+.code{display:flex;flex-direction:column;background:var(--code-bg);color:var(--code-tx);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+.code header{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;background:var(--code-bar);font-size:16px;color:#c9c9d6}
+.code pre{flex:1;overflow:auto;min-height:0;margin:0;padding:14px;font:16px/1.55 var(--font-mono);scrollbar-gutter:stable}
+.code .btn{color:#1b1b1f;background:#ecebe6;border-color:#8b8ba0;box-shadow:0 4px 0 #8b8ba0}
+.tk{color:var(--k)}.ts{color:var(--s)}.tn{color:var(--n)}.tf{color:var(--f)}.tc{color:var(--c)}
+.row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;height:min(540px,62vh);align-items:stretch}
+.row>*{height:100%;min-height:0;overflow:auto}.row>.code{overflow:hidden}
+@media (max-width:800px){.row{grid-template-columns:minmax(0,1fr);height:auto}.row>*{height:auto}}
+/* Predict-then-trace stepper (optional demo): <div class="stepper"><ol><li>…</li></ol></div> */
+.stepper li{color:var(--mu)}.stepper li.on{color:var(--tx);font-weight:600}.stepper-bar{display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
+#help{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:20}
+#help.on{display:grid}#help div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 30px;max-width:min(520px,90vw)}
+/* ===== DECK-SPECIFIC CSS ===== */
+/* Visual thesis: a labelled patch panel. Slate, ink, one cyan patch cable. */
+:root{--bg:#eceff2;--panel:#fff;--panel2:#dde3e8;--tx:#13212b;--mu:#46586a;--accent:#0a6a85;--accent-hover:#07536a;--line:#b9c4cd}
+@media (prefers-color-scheme:dark){:root{--bg:#0d171e;--panel:#15232c;--panel2:#1e303b;--tx:#e8eef2;--mu:#a3b4c1;--accent:#5cc8e6;--accent-hover:#3fb0cf;--line:#2f4452}}
+.demo{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+.say{min-height:3.2em;font-family:var(--font-mono);color:var(--tx)}
+.lst{margin:0;padding-left:1.1em;line-height:1.55}
+/* Motion kept after the animation gate: 4 items, all transform/opacity, all under 500ms */
+:root{--hl:color-mix(in srgb,var(--accent) 24%,transparent)}
+.hl{position:relative;z-index:0}
+.hl::after{content:"";position:absolute;inset:55% -3px 0;background:var(--hl);z-index:-1;transform:scaleX(0);transform-origin:left;transition:transform 400ms var(--ease) 250ms}
+.s.on .hl::after{transform:scaleX(1)}
+.pkt{fill:var(--accent);opacity:0}
+.s.on .pkt{animation:pkt 1.4s var(--ease) .4s both}
+@keyframes pkt{0%{opacity:0;transform:translateX(0)}15%{opacity:1}100%{opacity:1;transform:translateX(235px)}}
+@keyframes fl{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
+.flash{animation:fl 200ms var(--ease)}
+.ov{opacity:0;transition:opacity 160ms ease-out}
+.ov.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.hl::after{transition:none}.s.on .pkt{animation:none}.flash{animation:none}.ov{transition:none}}
+.big{font-size:2rem;font-weight:700;color:var(--accent);line-height:1.1}
+.bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;background:var(--accent);transform-origin:left}
+input[type=range]{accent-color:var(--accent);width:100%;min-height:32px}
+.fillbar{transform-box:fill-box;transform-origin:left;transition:transform 160ms ease-out}
+@media (prefers-reduced-motion:reduce){.fillbar{transition:none}}
+.fig{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.fig img{width:100%;max-height:min(360px,48vh);object-fit:contain;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+.fig figcaption{font-size:16px;color:var(--mu);line-height:1.4}
+.fig.tall img{max-height:min(500px,66vh)}
+.csw{overflow-x:auto;margin-top:6px}
+.cs{width:100%;border-collapse:collapse}
+.cs th,.cs td{padding:7px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35}
+.cs th{color:var(--mu);font-weight:600}
+.cs td:first-child{color:var(--mu);width:2.4em}
+.cs code{white-space:nowrap}
+.when{margin-top:10px;color:var(--mu)}
+
+</style>
+</head>
+<body>
+<div id="bar"></div><div id="ctr" aria-live="off"></div>
+<div id="help" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"><div><h3>Shortcuts</h3>
+<p>→ · Space · PageDown · Right-click · Mouse5: next<br>← · PageUp · Mouse4: previous<br>Home / End: first / last<br>Ctrl + / − / 0 or Ctrl + scroll: text size<br>?: this panel · Esc: close · Swipe on touch screens</p></div></div>
+<section class="s"><div class="hero"><div>
+<div class="eb">System Administration · Module 6</div>
+<h2>A slow machine: find the process before you restart anything</h2>
+<p>Look first, act second. In this module you will:</p>
+<ul class="lst"><li>inspect a process’s identity and resource use</li><li>send a <b class="hl">normal termination</b> signal to a test process you own</li><li>use logs to investigate a symptom</li></ul></div>
+<svg viewBox="0 0 480 220" role="img"><title>Symptom, then process, then log, then action</title>
+<rect class="sv-hl" x="10" y="70" width="100" height="60" rx="8"/><text class="sv-tx" x="22" y="106">Slow</text>
+<path class="sv-line" d="M114 100H146M139 94L146 100L139 106"/>
+<rect class="sv-box" x="150" y="70" width="100" height="60" rx="8"/><text class="sv-tx" x="162" y="106">Process</text>
+<path class="sv-line" d="M254 100H286M279 94L286 100L279 106"/>
+<rect class="sv-box" x="290" y="70" width="80" height="60" rx="8"/><text class="sv-tx" x="302" y="106">Log</text>
+<path class="sv-line" d="M374 100H396M389 94L396 100L389 106"/>
+<rect class="sv-ok" x="400" y="70" width="70" height="60" rx="8"/><text class="sv-tx" x="410" y="106">Act</text>
+<text class="sv-mu" x="10" y="180">Evidence before restarting</text></svg></div></section>
+<section class="s"><div class="eb">Concept</div><h2>A process is a running program</h2>
+<div class="g2"><div><ul class="lst"><li>A <b>process</b> is one running instance of a program.</li><li>A <b>PID</b> identifies it at that moment.</li><li>PIDs are <b>reused</b>, so recheck before you send a signal.</li></ul>
+<p class="mt">The PIDs in the picture are examples only.</p></div>
+<svg viewBox="0 0 480 230" role="img"><title>One program file can run as two processes with different example PIDs</title>
+<rect class="sv-hl" x="140" y="10" width="200" height="50" rx="6"/><text class="sv-tx" x="156" y="42">Program: sleep</text>
+<path class="sv-line" d="M240 60V90M110 90H370M110 90V110M370 90V110"/>
+<rect class="sv-box" x="10" y="110" width="200" height="60" rx="8"/><text class="sv-tx" x="26" y="138">Process</text><text class="sv-mu" x="26" y="160">PID 4120 (example)</text>
+<rect class="sv-box" x="270" y="110" width="200" height="60" rx="8"/><text class="sv-tx" x="286" y="138">Process</text><text class="sv-mu" x="286" y="160">PID 4188 (example)</text>
+<text class="sv-mu" x="10" y="210">Same program, separate running jobs</text></svg></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>PIDs get reused</h2><div class="g2"><div><ul class="lst"><li>A PID names one running instance at one moment.</li><li>After it exits, the number can be handed to a new process.</li><li>Recheck before you send a signal.</li></ul></div><svg viewBox="0 0 480 236" role="img"><title>Timeline: job A with PID 4120 exits, job B later gets 4120</title><text class="sv-mu" x="20" y="32" text-anchor="start">PID 4120 (example numbers)</text><rect class="sv-box" x="10" y="46" width="170" height="48" rx="8"/><text class="sv-tx" x="95.0" y="76.0" text-anchor="middle">PID 4120: job A</text><text class="sv-mu" x="194" y="76" text-anchor="start">exited</text><rect class="sv-hl" x="290" y="46" width="180" height="48" rx="8"/><text class="sv-tx" x="380.0" y="76.0" text-anchor="middle">PID 4120: job B</text><path class="sv-line" d="M380 128L380 98M375.7 105.9L380 98L384.3 105.9"/><rect class="sv-bad" x="230" y="128" width="240" height="44" rx="8"/><text class="sv-tx" x="350.0" y="156.0" text-anchor="middle">kill 4120 hits job B</text><path class="sv-line" d="M10 200L470 200M462.1 195.7L470 200L462.1 204.3"/><text class="sv-mu" x="10" y="226" text-anchor="start">time</text></svg></div></section>
+<section class="s"><div class="eb">Tools</div><h2><code>ps</code> is a photograph, <code>top</code> is live</h2>
+<div class="g2"><div><div class="c"><b><code>ps -ef</code></b><br>A snapshot of processes at one moment. Good for finding a PID and saving as evidence.</div>
+<div class="c mt"><b><code>top</code></b><br>An updating view of resource use. Press <code>q</code> to exit.</div></div>
+<svg viewBox="0 0 480 220" role="img"><title>ps captures one moment; top keeps refreshing</title>
+<text class="sv-mu" x="10" y="30">ps: one moment</text><rect class="sv-hl" x="10" y="44" width="80" height="44" rx="6"/><text class="sv-tx" x="20" y="73">now</text>
+<text class="sv-mu" x="10" y="130">top: keeps refreshing</text>
+<rect class="sv-box" x="10" y="144" width="100" height="44" rx="6"/><rect class="sv-box" x="130" y="144" width="100" height="44" rx="6"/><rect class="sv-box" x="250" y="144" width="100" height="44" rx="6"/><rect class="sv-hl" x="370" y="144" width="100" height="44" rx="6"/><text class="sv-tx" x="394" y="173">now</text></svg></div></section>
+<section class="s"><div class="eb">Reading top</div><h2>The columns to look at first</h2><p>In <code>top</code>, sort out who is busy before you touch anything.</p><div class="csw"><table class="cs"><thead><tr><th>#</th><th>Column</th><th>What it tells you</th></tr></thead><tbody><tr><td>1</td><td><code>PID</code></td><td>The process ID</td></tr><tr><td>2</td><td><code>USER</code></td><td>The account that owns it</td></tr><tr><td>3</td><td><code>%CPU</code></td><td>Share of processor time</td></tr><tr><td>4</td><td><code>%MEM</code></td><td>Share of memory</td></tr><tr><td>5</td><td><code>COMMAND</code></td><td>The program name</td></tr></tbody></table></div><p class="when"><b>When you’d use this:</b> finding which process is using the most CPU or memory.</p></section>
+<section class="s"><div class="eb">Try it</div><h2>Start, check, stop, check again</h2>
+<div class="g2"><div><p>Press Next. This follows a harmless process you own.</p>
+<div class="demo"><button class="btn" id="p-n">Next step</button><button class="btn" id="p-r" disabled>Start over</button></div>
+<div class="say" id="p-s" aria-live="polite"></div></div>
+<svg viewBox="0 0 480 250" role="img"><title>Four stages: start sleep, check it, kill it, check it is gone</title>
+<g><rect class="sv-box" x="40" y="10" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="q0" x="40" y="10" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="40">1 sleep 300 &amp; starts</text></g>
+<g><rect class="sv-box" x="40" y="72" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="q1" x="40" y="72" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="102">2 ps -p shows it running</text></g>
+<g><rect class="sv-box" x="40" y="134" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="q2" x="40" y="134" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="164">3 kill asks it to stop</text></g>
+<g><rect class="sv-box" x="40" y="196" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="q3" x="40" y="196" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="226">4 ps -p: no entry</text></g></svg></div></section>
+<section class="s"><div class="eb">Demo</div><h2>The commands, in order</h2>
+<div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>ps -ef
+top                  # q exits
+sleep 300 &amp;           # harmless, you own it
+LAB_PID=$!
+ps -p "$LAB_PID" -o pid,comm,args
+kill "$LAB_PID"
+ps -p "$LAB_PID" -o pid,comm,args</pre></div></div>
+<div><ul class="lst"><li><code>&amp;</code> runs the command in the background.</li><li><code>$!</code> holds the PID of the last background job.</li><li>Save the PID and the actual before and after results.</li><li>The second <code>ps</code> may show no entry. Explain that observation.</li><li>Bash may print a Terminated message. That is normal.</li></ul></div></div></section>
+<section class="s"><div class="eb">Signals</div><h2>Ask politely first</h2>
+<div class="g2"><div><div class="c"><b><code>kill PID</code></b><br>Sends the normal termination signal (SIGTERM). The process can clean up and exit. Start here.</div>
+<div class="c mt"><b><code>kill -9 PID</code></b><br>Sends SIGKILL. The kernel ends the process at once with no cleanup. It is a last resort, not a habit.</div></div>
+<svg viewBox="0 0 480 230" role="img"><title>Verify the PID, ask politely, check, and only then force</title>
+<rect class="sv-box" x="60" y="10" width="360" height="40" rx="6"/><text class="sv-tx" x="76" y="37">1 Recheck the PID is yours</text>
+<rect class="sv-ok" x="60" y="62" width="360" height="40" rx="6"/><text class="sv-tx" x="76" y="89">2 kill PID (normal)</text>
+<rect class="sv-box" x="60" y="114" width="360" height="40" rx="6"/><text class="sv-tx" x="76" y="141">3 ps -p to check</text>
+<rect class="sv-bad" x="60" y="166" width="360" height="40" rx="6"/><text class="sv-tx" x="76" y="193">4 Only then consider -9</text></svg></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Two ways a process can end</h2><div class="g2"><div><ul class="lst"><li><code>kill PID</code> sends SIGTERM and lets the process clean up.</li><li><code>kill -9 PID</code> sends SIGKILL: no cleanup, last resort.</li><li>Ask first. Force only if it ignores you.</li></ul></div><svg viewBox="0 0 480 206" role="img"><title>SIGTERM path ends cleanly; SIGKILL path ends with no cleanup</title><rect class="sv-box" x="10" y="10" width="130" height="76" rx="8"/><text class="sv-tx" x="75.0" y="45.0" text-anchor="middle">kill PID</text><text class="sv-mu" x="75.0" y="68.0" text-anchor="middle">SIGTERM</text><path class="sv-line" d="M143 48.0L172 48.0M164.1 43.7L172 48.0L164.1 52.3"/><rect class="sv-box" x="175" y="10" width="130" height="76" rx="8"/><text class="sv-tx" x="240.0" y="45.0" text-anchor="middle">process</text><text class="sv-mu" x="240.0" y="68.0" text-anchor="middle">cleans up</text><path class="sv-line" d="M308 48.0L337 48.0M329.1 43.7L337 48.0L329.1 52.3"/><rect class="sv-ok" x="340" y="10" width="130" height="76" rx="8"/><text class="sv-tx" x="405.0" y="45.0" text-anchor="middle">exits</text><text class="sv-mu" x="405.0" y="68.0" text-anchor="middle">normal end</text><rect class="sv-box" x="10" y="110" width="130" height="76" rx="8"/><text class="sv-tx" x="75.0" y="145.0" text-anchor="middle">kill -9</text><text class="sv-mu" x="75.0" y="168.0" text-anchor="middle">SIGKILL</text><path class="sv-line" d="M143 148.0L172 148.0M164.1 143.7L172 148.0L164.1 152.3"/><rect class="sv-box" x="175" y="110" width="130" height="76" rx="8"/><text class="sv-tx" x="240.0" y="145.0" text-anchor="middle">kernel</text><text class="sv-mu" x="240.0" y="168.0" text-anchor="middle">acts at once</text><path class="sv-line" d="M308 148.0L337 148.0M329.1 143.7L337 148.0L329.1 152.3"/><rect class="sv-bad" x="340" y="110" width="130" height="76" rx="8"/><text class="sv-tx" x="405.0" y="145.0" text-anchor="middle">gone</text><text class="sv-mu" x="405.0" y="168.0" text-anchor="middle">no cleanup</text></svg></div></section>
+<section class="s"><div class="eb">Logs</div><h2>Logs give time, service and message</h2>
+<div class="g2"><div><ul class="lst"><li>Find the right <b>time window</b> and <b>service</b> first.</li><li>On many systems the journal holds the messages. Query it with <code>journalctl</code>.</li><li>Plain text logs, if present, usually live under <code>/var/log</code>.</li><li>Access depends on the installation and your account permissions.</li></ul>
+<p class="mt">An error message is evidence, not a complete diagnosis.</p></div>
+<svg viewBox="0 0 480 220" role="img"><title>Two places messages may be: the journal and plain files under var log</title>
+<rect class="sv-hl" x="10" y="20" width="220" height="90" rx="8"/><text class="sv-tx" x="26" y="58">The journal</text><text class="sv-mu" x="26" y="86">journalctl</text>
+<rect class="sv-box" x="250" y="20" width="220" height="90" rx="8"/><text class="sv-tx" x="266" y="58">/var/log</text><text class="sv-mu" x="266" y="86">if present</text>
+<text class="sv-mu" x="10" y="160">Check the logging route in use</text></svg></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Where messages come from</h2><div class="g2"><div><ul class="lst"><li>Services write messages to the journal.</li><li><code>journalctl</code> reads it, filtered by service or boot.</li><li>Plain files under <code>/var/log</code> exist only where configured.</li></ul></div><svg viewBox="0 0 480 216" role="img"><title>ssh, nginx and cron feed the journal, read by journalctl; var log files optional</title><rect class="sv-box" x="10" y="10" width="80" height="40" rx="8"/><text class="sv-tx" x="50.0" y="36.0" text-anchor="middle">ssh</text><rect class="sv-box" x="10" y="62" width="80" height="40" rx="8"/><text class="sv-tx" x="50.0" y="88.0" text-anchor="middle">nginx</text><rect class="sv-box" x="10" y="114" width="80" height="40" rx="8"/><text class="sv-tx" x="50.0" y="140.0" text-anchor="middle">cron</text><path class="sv-line" d="M94 30L166 64M160.7 56.7L166 64L157.0 64.5"/><path class="sv-line" d="M94 82L166 82M158.1 77.7L166 82L158.1 86.3"/><path class="sv-line" d="M94 134L166 100M157.0 99.5L166 100L160.7 107.3"/><rect class="sv-hl" x="170" y="44" width="130" height="76" rx="8"/><text class="sv-tx" x="235.0" y="88.0" text-anchor="middle">Journal</text><path class="sv-line" d="M304 82L346 82M338.1 77.7L346 82L338.1 86.3"/><rect class="sv-box" x="350" y="44" width="120" height="76" rx="8"/><text class="sv-tx" x="410.0" y="79.0" text-anchor="middle">journalctl</text><text class="sv-mu" x="410.0" y="102.0" text-anchor="middle">-u -b -n</text><rect class="sv-box" x="170" y="168" width="300" height="40" rx="8"/><text class="sv-tx" x="320.0" y="194.0" text-anchor="middle">/var/log files, if present</text></svg></div></section>
+<section class="s"><div class="eb">Anatomy</div><h2>Reading one journal line</h2>
+<div class="g2"><svg viewBox="0 0 480 240" role="img"><title>A journal line has a time, a host, a service and PID, and a message</title>
+<rect class="sv-box" x="10" y="10" width="100" height="40" rx="4"/><text class="sv-tx" x="18" y="36">Nov 27</text>
+<rect class="sv-box" x="116" y="10" width="76" height="40" rx="4"/><text class="sv-tx" x="124" y="36">vm01</text>
+<rect class="sv-hl" x="198" y="10" width="110" height="40" rx="4"/><text class="sv-tx" x="206" y="36">nginx[812]</text>
+<rect class="sv-box" x="314" y="10" width="156" height="40" rx="4"/><text class="sv-tx" x="322" y="36">message</text>
+<text class="sv-tx" x="10" y="100">1 time: pick the window</text><text class="sv-tx" x="10" y="130">2 host: which machine</text><text class="sv-tx" x="10" y="160">3 service and PID: who wrote it</text><text class="sv-tx" x="10" y="190">4 message: the evidence</text>
+<text class="sv-mu" x="10" y="226">Example layout, not real output</text></svg>
+<div><p>Match the time to the symptom. Then check the service, the user and the command context before you draw a conclusion.</p><p>Do not terminate unrelated lab services or another student’s work.</p></div></div></section>
+<section class="s"><div class="eb">Demo</div><h2>Reading the journal</h2>
+<div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>journalctl -b -n 20 --no-pager
+journalctl -u ssh -n 20 --no-pager
+journalctl -p err -b --no-pager</pre></div></div>
+<div><ul class="lst"><li><code>-b</code>: this boot only.</li><li><code>-n 20</code>: the last 20 entries.</li><li><code>-u SERVICE</code>: one service.</li><li><code>-p err</code>: error priority and worse.</li><li><code>--no-pager</code>: print straight to the terminal.</li></ul>
+<p class="mt"><b>Log file missing?</b> Check the journal or logging route. Do not invent a file or a result.</p></div></div></section>
+<section class="s"><div class="eb">Terminology</div><h2><code>httpd</code> is a web server</h2>
+<div class="g2"><div><ul class="lst"><li>The Apache executable <code>httpd</code> serves web pages over HTTP.</li><li>It is <b>not</b> a file-sharing server. File sharing is a different job, for example Samba.</li><li>On Ubuntu the Apache service is <code>apache2</code>. Use the installed <code>apache2</code> or <code>nginx</code> name, not another distribution’s.</li></ul></div>
+<svg viewBox="0 0 480 200" role="img"><title>A web server serves pages to a browser; file sharing is a different service</title>
+<rect class="sv-box" x="10" y="30" width="140" height="60" rx="8"/><text class="sv-tx" x="26" y="66">Browser</text>
+<path class="sv-line" d="M154 60H206M199 54L206 60L199 66"/>
+<rect class="sv-hl" x="210" y="30" width="260" height="60" rx="8"/><text class="sv-tx" x="226" y="66">Web server (httpd)</text>
+<text class="sv-mu" x="10" y="150">Serves pages, not shared files</text></svg></div></section>
+<section class="s"><div class="eb">Method</div><h2>From symptom to conclusion</h2>
+<div class="g2"><div><ol class="lst"><li>Describe the symptom and when it started.</li><li>Use <code>ps</code> or <code>top</code> to see what is active.</li><li>Use the journal to read messages from that time.</li><li>State a limited conclusion.</li><li>Only then act, on a process you own.</li></ol></div>
+<svg viewBox="0 0 480 250" role="img"><title>Five steps from symptom to action</title>
+<rect class="sv-hl" x="90" y="10" width="300" height="38" rx="6"/><text class="sv-tx" x="106" y="36">Symptom</text>
+<rect class="sv-box" x="90" y="62" width="300" height="38" rx="6"/><text class="sv-tx" x="106" y="88">Processes: ps, top</text>
+<rect class="sv-box" x="90" y="114" width="300" height="38" rx="6"/><text class="sv-tx" x="106" y="140">Messages: journalctl</text>
+<rect class="sv-box" x="90" y="166" width="300" height="38" rx="6"/><text class="sv-tx" x="106" y="192">Limited conclusion</text>
+<rect class="sv-ok" x="90" y="214" width="300" height="34" rx="6"/><text class="sv-tx" x="106" y="238">Act carefully</text></svg></div></section>
+<section class="s"><div class="eb">Safety</div><h2>Rules for this lab</h2>
+<div class="g2 mt"><div class="c"><b class="ok">Do</b><ul class="lst"><li>Stop only a test process you started.</li><li>Recheck the PID before <code>kill</code>.</li><li>Save the PID and the real before and after output.</li><li>Redact credentials in screenshots.</li></ul></div>
+<div class="c"><b class="bad">Don’t</b><ul class="lst"><li>Start with <code>kill -9</code>.</li><li>Stop unrelated lab services or another student’s work.</li><li>Restart things before reading evidence.</li><li>Invent log files or output.</li></ul></div></div></section>
+<section class="s"><div class="eb">Cheatsheet</div><h2>Commands for this module</h2><p>Use them in this order.</p><div class="csw"><table class="cs"><thead><tr><th>#</th><th>Command</th><th>What it does</th><th>Example</th></tr></thead><tbody><tr><td>1</td><td><code>ps -ef</code></td><td>Snapshot of all processes</td><td><code>ps -ef</code></td></tr><tr><td>2</td><td><code>top</code></td><td>Live resource view; q exits</td><td><code>top</code></td></tr><tr><td>3</td><td><code>sleep 300 &amp;</code></td><td>Starts a harmless owned process</td><td><code>sleep 300 &amp;</code></td></tr><tr><td>4</td><td><code>kill PID</code></td><td>Requests normal termination</td><td><code>kill &quot;$LAB_PID&quot;</code></td></tr><tr><td>5</td><td><code>ps -p PID -o</code></td><td>Checks one PID's effect</td><td><code>ps -p &quot;$LAB_PID&quot; -o pid,comm,args</code></td></tr><tr><td>6</td><td><code>journalctl -b -n 20</code></td><td>Recent entries, this boot</td><td><code>journalctl -b -n 20 --no-pager</code></td></tr></tbody></table></div><p class="when"><b>When you’d use this:</b> a machine feels slow and you need evidence before restarting anything.</p></section>
+<section class="s"><div class="eb">FAQ</div><h2>Common questions</h2>
+<div class="g2 mt"><div class="c"><b>Should I start with <code>kill -9</code>?</b><br>No. Request normal termination for the verified, owned test process first.</div>
+<div class="c"><b>What if a log file is missing?</b><br>Inspect the configured journal or logging route. Do not invent a file or a result.</div>
+<div class="c"><b>Why does the second <code>ps</code> show nothing?</b><br>The process exited. No entry is the expected observation.</div>
+<div class="c"><b>My environment differs.</b><br>Record the distribution, the error and the configuration. Do not assume WSL, hardware and a VM behave the same.</div></div></section>
+<section class="s"><div class="eb">Recap and activity</div><h2>Check yourself</h2><p>Look at the process and the logs first. Then ask it to <b class="hl">stop politely</b>.</p><div class="q2"><div class="c"><b>1. How do <code>ps</code> and <code>top</code> differ?</b><span class="opts">A. <code>ps</code> is a snapshot, <code>top</code> refreshes · B. <code>ps</code> is live, <code>top</code> is a snapshot · C. They are identical · D. <code>top</code> edits logs</span></div><div class="c"><b>2. What is <code>httpd</code>?</b><span class="opts">A. A file-sharing server · B. A web-server executable name · C. A shell · D. A log file</span></div><div class="c"><b>3. Why recheck a PID before <code>kill</code>?</b><span class="opts">A. PIDs never change · B. The process may have exited and the number been reused · C. <code>kill</code> needs a reboot · D. <code>ps</code> hides PIDs</span></div><div class="c"><b>4. Which request comes first?</b><span class="opts">A. <code>kill -9</code> · B. Plain <code>kill</code> on the verified owned PID · C. Reboot · D. Delete the logs</span></div><div class="c"><b>5. What does <code>journalctl -u nginx -n 20 --no-pager</code> show?</b><span class="opts">A. The last 20 entries for the nginx service · B. The first 20 files in <code>/var/log</code> · C. All running processes · D. The nginx config</span></div></div></section>
+<section class="s"><div class="eb">Answer key</div><h2>Answers and reasons</h2>
+<ol class="lst mt"><li><b>A.</b> <code>ps</code> is a snapshot. <code>top</code> refreshes its display.</li><li><b>B.</b> <code>httpd</code> is an HTTP web-server executable name, not a file-sharing server.</li><li><b>B.</b> The original process may have exited, and the identifier can be reused.</li><li><b>B.</b> Request normal termination first. Forced termination is a last resort.</li><li><b>A.</b> <code>-u</code> picks the service and <code>-n 20</code> limits the output to 20 entries.</li></ol></section>
+<section class="s"><div class="hero"><div><div class="eb">Next up</div><h2>Module 7: Startup, configuration and system information</h2>
+<p>A service works after manual startup but not after a reboot. You will compare current state with enablement and read the service journal.</p><p><b>Remember:</b> verify the PID is yours, and ask politely before forcing.</p></div>
+<svg viewBox="0 0 480 200" role="img"><title>Two switches: running now and enabled at startup</title><rect class="sv-box" x="40" y="50" width="190" height="100" rx="8"/><text class="sv-tx" x="60" y="106">Running now</text><rect class="sv-hl" x="250" y="50" width="190" height="100" rx="8"/><text class="sv-tx" x="270" y="106">Enabled</text></svg></div></section>
+<script>
+(function(){function fl(e){e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash')}
+var m=['Step 1 of 4: sleep 300 & starts a harmless background process you own. $! holds its PID.','Step 2 of 4: ps -p shows the PID, command and arguments.','Step 3 of 4: kill sends the normal termination request. It is not -9.','Step 4 of 4: ps -p may show only the header. The process is gone, so explain that observation.'],i=0,
+n=document.getElementById('p-n'),r=document.getElementById('p-r'),s=document.getElementById('p-s');
+function show(){fl(s);s.textContent=m[i];for(var k=0;k<4;k++)document.getElementById('q'+k).classList.toggle('on',k===i);n.disabled=i===3;r.disabled=i===0}
+n.addEventListener('click',function(){if(i<3){i++;show()}});r.addEventListener('click',function(){i=0;show()});show();})();
+</script>
+<script>
+(function(){
+var S=[].slice.call(document.querySelectorAll('.s')),i=0,z=1,bar=document.getElementById('bar'),ctr=document.getElementById('ctr'),help=document.getElementById('help');
+try{z=parseFloat(localStorage.getItem('deck-zoom'))||1}catch(e){}
+function typing(t){return t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)}
+function lab(){ctr.textContent=(i+1)+' / '+S.length+(z!==1?' · '+Math.round(z*100)+'%':'')}
+function show(n){n=Math.max(0,Math.min(S.length-1,n));S.forEach(function(s,k){var on=k===n;s.classList.toggle('on',on);s.classList.toggle('prev',k<n);s.setAttribute('aria-hidden',on?'false':'true');if(on)s.removeAttribute('inert');else s.setAttribute('inert','')});
+S[n].scrollTop=0;i=n;bar.style.width=((n+1)/S.length*100)+'%';lab()}
+function zoom(d){z=d===0?1:Math.max(.7,Math.min(2,Math.round((z+d)*100)/100));S.forEach(function(s){s.style.zoom=z});try{localStorage.setItem('deck-zoom',z)}catch(e){}lab()}
+function nx(){show(i+1)}function pv(){show(i-1)}
+document.addEventListener('keydown',function(e){if(typing(e.target))return;var k=e.key;
+ if(e.ctrlKey||e.metaKey){if(k==='+'||k==='='){e.preventDefault();zoom(.1)}else if(k==='-'){e.preventDefault();zoom(-.1)}else if(k==='0'){e.preventDefault();zoom(0)}return}
+ if(k==='ArrowRight'||k===' '||k==='PageDown'){e.preventDefault();nx()}else if(k==='ArrowLeft'||k==='PageUp'){e.preventDefault();pv()}
+ else if(k==='Home')show(0);else if(k==='End')show(S.length-1);else if(k==='?')help.classList.toggle('on');else if(k==='Escape')help.classList.remove('on')});
+document.addEventListener('contextmenu',function(e){e.preventDefault();nx()});
+['mousedown','mouseup','auxclick'].forEach(function(t){window.addEventListener(t,function(e){
+ if(e.button===3||e.button===4){e.preventDefault();e.stopImmediatePropagation();if(t==='mousedown'){if(e.button===4)nx();else pv()}}},true)});
+window.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();zoom(e.deltaY<0?.1:-.1)}},{passive:false});
+history.pushState(null,'',location.href);window.addEventListener('popstate',function(){history.pushState(null,'',location.href)});
+var tx=0,ty=0;document.addEventListener('touchstart',function(e){tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+document.addEventListener('touchend',function(e){var dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){dx<0?nx():pv()}},{passive:true});
+/* syntax highlighting: single pass, per language */
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+var KW={js:'import|from|export|default|function|const|let|var|for|of|in|if|else|return|async|await|new|class|try|catch|finally|throw|type|interface',
+ py:'import|from|def|class|return|if|elif|else|for|while|in|not|and|or|try|except|finally|raise|with|as|lambda|None|True|False'};
+function hl(src,lang){var g=/^(js|ts|tsx|jsx)$/.test(lang)?'js':lang==='py'?'py':null;if(!g)return esc(src);
+ var cm=g==='py'?'#[^\n]*':'\\/\\/[^\n]*|\\/\\*[\\s\\S]*?\\*\\/';
+ var re=new RegExp('('+cm+')|("[^"\\n]*"|\'[^\'\\n]*\')|(\\b(?:'+KW[g]+')\\b)|(\\b\\d+(?:\\.\\d+)?\\b)|(\\b[A-Za-z_]\\w*(?=\\())','g'),o='',l=0,m;
+ while((m=re.exec(src))){o+=esc(src.slice(l,m.index));var c=m[1]?'tc':m[2]?'ts':m[3]?'tk':m[4]?'tn':'tf';o+='<span class="'+c+'">'+esc(m[0])+'</span>';l=re.lastIndex}
+ return o+esc(src.slice(l))}
+document.querySelectorAll('.code').forEach(function(d){var pre=d.querySelector('pre'),src=pre.textContent.replace(/\n+$/,''),h=document.createElement('header'),n=document.createElement('span'),b=document.createElement('button');
+ n.textContent=d.getAttribute('data-name')||'Code';b.className='btn';b.type='button';b.textContent='Copy';b.setAttribute('aria-label','Copy code');h.appendChild(n);h.appendChild(b);d.insertBefore(h,pre);
+ pre.innerHTML=hl(src,d.getAttribute('data-lang')||'none');pre.tabIndex=0;
+ b.addEventListener('click',function(){var done=function(){b.textContent='Copied!';b.classList.add('done');setTimeout(function(){b.textContent='Copy';b.classList.remove('done')},1400)};
+  if(navigator.clipboard)navigator.clipboard.writeText(src).then(done,done);else done()})});
+/* stepper demo */
+document.querySelectorAll('.stepper').forEach(function(st){var items=[].slice.call(st.querySelectorAll('li')),k=-1,bar=document.createElement('div'),bk=document.createElement('button'),fw=document.createElement('button'),sp=document.createElement('span');
+ bar.className='stepper-bar';bk.className=fw.className='btn';bk.type=fw.type='button';bk.textContent='Back';fw.textContent='Next step';sp.setAttribute('aria-live','polite');sp.className='mu';
+ bar.appendChild(bk);bar.appendChild(fw);bar.appendChild(sp);st.appendChild(bar);
+ function r(){items.forEach(function(li,j){li.classList.toggle('on',j<=k)});bk.disabled=k<0;fw.disabled=k>=items.length-1;sp.textContent=k<0?'Predict first, then step through.':'Step '+(k+1)+' of '+items.length+(k===items.length-1?' (done)':'')}
+ bk.addEventListener('click',function(){if(k>=0){k--;r()}});fw.addEventListener('click',function(){if(k<items.length-1){k++;r()}});r()});
+/* narrow screens: wide diagrams keep full-size text and scroll inside their own box */
+function fitSvgs(){var narrow=innerWidth<=800;document.querySelectorAll('.s svg').forEach(function(v){var vb=(v.getAttribute('viewBox')||'').split(/[ ,]+/),w=parseFloat(vb[2])||0;
+ if(narrow&&w>=300){if(!v.parentNode.classList.contains('svwrap')){var wr=document.createElement('div');wr.className='svwrap';v.parentNode.insertBefore(wr,v);wr.appendChild(v)}v.style.minWidth=w+'px';v.style.maxHeight='none'}
+ else{v.style.minWidth='';v.style.maxHeight=''}})}
+var rt;addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(fitSvgs,120)});fitSvgs();
+S.forEach(function(s){s.style.zoom=z});show(0)})();
+</script>
+</body>
+</html>

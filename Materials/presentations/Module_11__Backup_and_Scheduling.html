@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Module 11: Verified Backups and Scheduled Maintenance</title>
+<style>
+/* ===== THEME TOKENS: replace these per deck (see references/design-rules.md) ===== */
+:root{
+  color-scheme:light dark;
+  --bg:#f6f5f2; --panel:#ffffff; --panel2:#ecebe6; --tx:#1b1b1f; --mu:#5a5a63;
+  --accent:#2f5fd0; --accent-hover:#234aa6;
+  --ok:#1f7a3d; --bad:#b3261e; --warn:#8a5a00; --line:#c9c7bf;
+  --code-bg:#15151a; --code-tx:#e8e8ee; --code-bar:#23232b;
+  --k:#d8b4fe; --s:#86efac; --n:#fdba74; --f:#7dd3fc; --c:#8b8ba0;
+  --font-display:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-body:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#101114; --panel:#1a1c21; --panel2:#23262d; --tx:#eceef2; --mu:#a9aebb;
+    --accent:#7aa2ff; --accent-hover:#5c86ec;
+    --ok:#5fd48a; --bad:#ff8c84; --warn:#f0c15a; --line:#343842;
+  }
+}
+/* ===== BASE (usually unchanged) ===== */
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--accent) var(--bg)}
+@supports not (scrollbar-color:auto){
+  ::-webkit-scrollbar{width:14px;height:14px}
+  ::-webkit-scrollbar-track{background:var(--bg);border:2px solid var(--line)}
+  ::-webkit-scrollbar-thumb{background:var(--accent);border:3px solid var(--bg);border-radius:8px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--accent-hover)}
+  ::-webkit-scrollbar-corner{background:var(--bg)}
+}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:18px/1.6 var(--font-body);overflow:hidden}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#bar{position:fixed;top:0;left:0;height:4px;width:0;background:var(--accent);z-index:9;transition:width 350ms var(--ease)}
+#ctr{position:fixed;right:18px;bottom:12px;font-size:16px;color:var(--mu);z-index:9}
+.s{position:absolute;inset:0;padding:36px 7vw 52px;overflow:auto;opacity:0;visibility:hidden;transform:translateX(36px);
+  transition:opacity 350ms var(--ease),transform 350ms var(--ease),visibility 0s linear 350ms;scrollbar-gutter:stable}
+.s.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.s.prev{transform:translateX(-36px)}
+@media (prefers-reduced-motion:reduce){.s,.s.prev{transform:none}#bar{transition:none}.spin{animation:none!important}}
+.eb{font-size:17px;font-weight:600;color:var(--accent);margin:0 0 2px}
+h1,h2{font-family:var(--font-display);margin:.1em 0 .5em;line-height:1.15}
+h1{font-size:clamp(34px,5vw,54px)}h2{font-size:clamp(28px,3.4vw,40px)}
+h3{margin:0 0 .3em;font-size:20px;font-family:var(--font-display)}
+p{margin:.3em 0}ul,ol{margin:.3em 0;padding-left:1.2em}li{margin:.25em 0}
+.g2,.g3{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2>*,.g3>*{min-width:0}.mt{margin-top:18px}
+@media (max-width:800px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+.c{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;min-width:0}
+.c.pend{border-color:var(--warn)}
+code,.k{font-family:var(--font-mono);font-size:16px;background:var(--panel2);padding:1px 6px;border-radius:5px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mu{color:var(--mu)}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--panel2)}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:center;min-height:68vh}
+@media (max-width:800px){.hero{grid-template-columns:minmax(0,1fr)}}
+.opts{display:block;color:var(--mu)}
+.q2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+.q2>.c:last-child:nth-child(odd){grid-column:1/-1;justify-self:center;width:calc(50% - 10px)}
+@media (max-width:800px){.q2{grid-template-columns:minmax(0,1fr)}.q2>.c:last-child:nth-child(odd){width:auto}}
+/* SVG: author viewBox ~480 wide, font-size >=17; use these classes so diagrams follow the theme */
+svg{display:block;margin:auto;width:100%;height:auto;max-height:clamp(220px,40vh,340px)}
+.sv-box{fill:var(--panel);stroke:var(--line);stroke-width:2}.sv-hl{fill:var(--panel2);stroke:var(--accent);stroke-width:2}
+.sv-ok{fill:var(--panel);stroke:var(--ok);stroke-width:2}.sv-bad{fill:var(--panel);stroke:var(--bad);stroke-width:2}
+.sv-tx{fill:var(--tx);font-size:17px}.sv-mu{fill:var(--mu);font-size:17px}.sv-line{stroke:var(--accent);stroke-width:2;fill:none}
+.svwrap{overflow-x:auto;max-width:100%;scrollbar-gutter:stable}
+/* Buttons: tactile press */
+.btn{font:600 16px var(--font-body);color:var(--tx);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 14px;
+  cursor:pointer;box-shadow:0 4px 0 var(--line);transform:translateY(0);transition:transform 120ms var(--ease),box-shadow 120ms var(--ease)}
+.btn:active{transform:translateY(4px);box-shadow:0 0 0 var(--line)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}.btn.done{color:var(--ok);transform:translateY(4px);box-shadow:inset 0 3px 6px var(--line)}
+@media (hover:hover) and (pointer:fine){.btn:not([disabled]):hover{border-color:var(--accent)}}
+/* Code cards: <div class="code" data-lang="js|ts|tsx|py|sh|json|none" data-name="file"><pre>escaped code</pre></div> */
+.code{display:flex;flex-direction:column;background:var(--code-bg);color:var(--code-tx);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+.code header{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;background:var(--code-bar);font-size:16px;color:#c9c9d6}
+.code pre{flex:1;overflow:auto;min-height:0;margin:0;padding:14px;font:16px/1.55 var(--font-mono);scrollbar-gutter:stable}
+.code .btn{color:#1b1b1f;background:#ecebe6;border-color:#8b8ba0;box-shadow:0 4px 0 #8b8ba0}
+.tk{color:var(--k)}.ts{color:var(--s)}.tn{color:var(--n)}.tf{color:var(--f)}.tc{color:var(--c)}
+.row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;height:min(540px,62vh);align-items:stretch}
+.row>*{height:100%;min-height:0;overflow:auto}.row>.code{overflow:hidden}
+@media (max-width:800px){.row{grid-template-columns:minmax(0,1fr);height:auto}.row>*{height:auto}}
+/* Predict-then-trace stepper (optional demo): <div class="stepper"><ol><li>…</li></ol></div> */
+.stepper li{color:var(--mu)}.stepper li.on{color:var(--tx);font-weight:600}.stepper-bar{display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
+#help{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:20}
+#help.on{display:grid}#help div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 30px;max-width:min(520px,90vw)}
+/* ===== DECK-SPECIFIC CSS ===== */
+/* Visual thesis: a labelled patch panel. Slate, ink, one cyan patch cable. */
+:root{--bg:#eceff2;--panel:#fff;--panel2:#dde3e8;--tx:#13212b;--mu:#46586a;--accent:#0a6a85;--accent-hover:#07536a;--line:#b9c4cd}
+@media (prefers-color-scheme:dark){:root{--bg:#0d171e;--panel:#15232c;--panel2:#1e303b;--tx:#e8eef2;--mu:#a3b4c1;--accent:#5cc8e6;--accent-hover:#3fb0cf;--line:#2f4452}}
+.demo{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+.say{min-height:3.2em;font-family:var(--font-mono);color:var(--tx)}
+.lst{margin:0;padding-left:1.1em;line-height:1.55}
+/* Motion kept after the animation gate: 4 items, all transform/opacity, all under 500ms */
+:root{--hl:color-mix(in srgb,var(--accent) 24%,transparent)}
+.hl{position:relative;z-index:0}
+.hl::after{content:"";position:absolute;inset:55% -3px 0;background:var(--hl);z-index:-1;transform:scaleX(0);transform-origin:left;transition:transform 400ms var(--ease) 250ms}
+.s.on .hl::after{transform:scaleX(1)}
+.pkt{fill:var(--accent);opacity:0}
+.s.on .pkt{animation:pkt 1.4s var(--ease) .4s both}
+@keyframes pkt{0%{opacity:0;transform:translateX(0)}15%{opacity:1}100%{opacity:1;transform:translateX(235px)}}
+@keyframes fl{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
+.flash{animation:fl 200ms var(--ease)}
+.ov{opacity:0;transition:opacity 160ms ease-out}
+.ov.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.hl::after{transition:none}.s.on .pkt{animation:none}.flash{animation:none}.ov{transition:none}}
+.big{font-size:2rem;font-weight:700;color:var(--accent);line-height:1.1}
+.bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;background:var(--accent);transform-origin:left}
+input[type=range]{accent-color:var(--accent);width:100%;min-height:32px}
+.fillbar{transform-box:fill-box;transform-origin:left;transition:transform 160ms ease-out}
+@media (prefers-reduced-motion:reduce){.fillbar{transition:none}}
+.fig{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.fig img{width:100%;max-height:min(360px,48vh);object-fit:contain;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+.fig figcaption{font-size:16px;color:var(--mu);line-height:1.4}
+.fig.tall img{max-height:min(500px,66vh)}
+.csw{overflow-x:auto;margin-top:6px}
+.cs{width:100%;border-collapse:collapse}
+.cs th,.cs td{padding:7px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35}
+.cs th{color:var(--mu);font-weight:600}
+.cs td:first-child{color:var(--mu);width:2.4em}
+.cs code{white-space:nowrap}
+.when{margin-top:10px;color:var(--mu)}
+
+</style>
+</head>
+<body>
+<div id="bar"></div><div id="ctr" aria-live="off"></div>
+<div id="help" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"><div><h3>Shortcuts</h3>
+<p>→ · Space · PageDown · Right-click · Mouse5: next<br>← · PageUp · Mouse4: previous<br>Home / End: first / last<br>Ctrl + / − / 0 or Ctrl + scroll: text size<br>?: this panel · Esc: close · Swipe on touch screens</p></div></div>
+<section class="s"><div class="hero"><div><div class="eb">System Administration · Module 11</div><h2>A backup is proven by restoring it</h2><p>A saved directory was damaged. You will:</p><ul class="lst"><li>create <b class='hl'>tar and rsync</b> backups</li><li>restore into a <b>different</b> directory and check it with <code>diff</code></li><li>schedule a user task and investigate a missed run</li></ul></div><svg viewBox="0 0 480 220" role="img"><title>Source is archived, restored elsewhere, then compared</title><rect class="sv-box" x="10" y="20" width="140" height="50" rx="8"/><text class="sv-tx" x="24" y="51">source</text><path class="sv-line" d="M154 45H176M169 39L176 45L169 51"/><rect class="sv-box" x="180" y="20" width="140" height="50" rx="8"/><text class="sv-tx" x="194" y="51">archive</text><path class="sv-line" d="M324 45H346M339 39L346 45L339 51"/><rect class="sv-hl" x="350" y="20" width="120" height="50" rx="8"/><text class="sv-tx" x="364" y="51">restore</text><path class="sv-line" d="M80 70V120H410V74"/><text class="sv-tx" x="140" y="150">diff: do they match?</text><text class="sv-mu" x="10" y="200">Recovery is the proof</text></svg></div></section>
+<section class="s"><div class="eb">Rules</div><h2>Four habits for a safe drill</h2><div class="g2 mt"><div class="c"><b>Small disposable source</b><br>Practice on a tiny directory you can lose.</div><div class="c"><b>Archives outside the source</b><br>Otherwise you back an archive up into itself.</div><div class="c"><b>Restore somewhere else</b><br>Extract into a different directory and keep the source unchanged.</div><div class="c"><b>No <code>--delete</code></b><br>Do not add destructive options to the beginner copy.</div></div></section>
+<section class="s"><div class="eb">Try it</div><h2>Archive, list, restore, compare</h2><div class="g2"><div><p>Press Next. Each step is one command.</p><div class="demo"><button class="btn" id="t-n">Next step</button><button class="btn" id="t-r" disabled>Start over</button></div><div class="say" id="t-s" aria-live="polite"></div></div><svg viewBox="0 0 480 252" role="img"><title>Archive, list, restore, compare</title><g><rect class="sv-box" x="40" y="10" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="t0" x="40" y="10" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="40">1 tar -czf: create the archive</text></g><g><rect class="sv-box" x="40" y="72" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="t1" x="40" y="72" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="102">2 tar -tzf: list before extracting</text></g><g><rect class="sv-box" x="40" y="134" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="t2" x="40" y="134" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="164">3 tar -xzf: restore elsewhere</text></g><g><rect class="sv-box" x="40" y="196" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="t3" x="40" y="196" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="226">4 diff -r: compare the contents</text></g></svg></div></section>
+<section class="s"><div class="eb">Demo</div><h2>The commands, in order</h2><div class="code" data-lang="sh" data-name="terminal"><pre>LAB="$HOME/sam-lab"
+mkdir -p "$LAB/source" "$LAB/backups" "$LAB/restore"
+echo 'recover this note' &gt; "$LAB/source/note.txt"
+tar -czf "$LAB/backups/sam-demo.tar.gz" -C "$LAB" source
+tar -tzf "$LAB/backups/sam-demo.tar.gz"
+tar -xzf "$LAB/backups/sam-demo.tar.gz" -C "$LAB/restore"
+diff -r "$LAB/source" "$LAB/restore/source"</pre></div><p class="mt"><code>-C</code> changes directory first. <code>c</code> create, <code>t</code> list, <code>x</code> extract, <code>z</code> gzip, <code>f</code> file. A successful archive command alone proves nothing; the <code>diff</code> does.</p></section>
+<section class="s"><div class="eb">rsync</div><h2>A copy is not a history</h2><div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>sudo apt install rsync cron anacron at
+rsync -av "$LAB/source/" "$LAB/rsync-copy/"
+diff -r "$LAB/source" "$LAB/rsync-copy"</pre></div></div><div><ul class="lst"><li>rsync copies changes.</li><li>Without extra design, a synced destination is <b>not</b> an independent historical backup.</li><li>The trailing <code>/</code> on the source copies its contents.</li><li>Design and test retention and recovery separately.</li></ul></div></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Mirror or history?</h2><div class="g2"><div><ul class="lst"><li>An rsync copy mirrors the latest state.</li><li>Dated archives keep versions to restore from.</li><li>Design retention and test the restore.</li></ul></div><svg viewBox="0 0 480 186" role="img"><title>One mirror shows only the latest state; dated archives keep three versions</title><text class="sv-mu" x="10" y="24" text-anchor="start">rsync copy: one mirror</text><rect class="sv-box" x="10" y="34" width="460" height="44" rx="8"/><text class="sv-tx" x="240.0" y="62.0" text-anchor="middle">Latest state only</text><text class="sv-mu" x="10" y="112" text-anchor="start">Dated archives: a history</text><rect class="sv-ok" x="10" y="122" width="140" height="44" rx="8"/><text class="sv-tx" x="80.0" y="150.0" text-anchor="middle">Monday</text><rect class="sv-ok" x="170" y="122" width="140" height="44" rx="8"/><text class="sv-tx" x="240.0" y="150.0" text-anchor="middle">Tuesday</text><rect class="sv-ok" x="330" y="122" width="140" height="44" rx="8"/><text class="sv-tx" x="400.0" y="150.0" text-anchor="middle">Wednesday</text></svg></div></section>
+<section class="s"><div class="eb">Script</div><h2>One script to schedule</h2><div class="code" data-lang="sh" data-name="backup.sh"><pre>#!/bin/sh
+set -eu
+LAB="$HOME/sam-lab"
+STAMP=$(date +%Y%m%d-%H%M%S)
+mkdir -p "$LAB/backups"
+tar -czf "$LAB/backups/sam-$STAMP.tar.gz" \
+  -C "$LAB" source</pre></div><p class="mt">Save with nano, then <code>chmod u+x "$HOME/sam-lab/backup.sh"</code>. Run it once, inspect the archive and test a restore <b>before</b> scheduling. The name is unique to the second and sits outside the source.</p></section>
+<section class="s"><div class="eb">Compare</div><h2>Four ways to schedule</h2><p>They differ in privileges and environment.</p><div class="csw"><table class="cs"><thead><tr><th>#</th><th>Tool</th><th>When it runs</th><th>Missed run</th></tr></thead><tbody><tr><td>1</td><td><code>cron</code></td><td>Runs while machine and daemon are up</td><td><code>Does not replay a missed user job</code></td></tr><tr><td>2</td><td><code>anacron</code></td><td>Periodic jobs via its configured workflow</td><td><code>Supports catch-up</code></td></tr><tr><td>3</td><td><code>systemd timer</code></td><td>Service-based schedules</td><td><code>Persistent=true can catch up</code></td></tr><tr><td>4</td><td><code>at</code></td><td>One future run</td><td><code>Needs its daemon</code></td></tr></tbody></table></div><p class="when"><b>When you’d use this:</b> choosing a schedule that survives power-off or not.</p></section>
+<section class="s"><div class="eb">cron</div><h2>Read one cron entry</h2><p>Fields: minute, hour, day of month, month, day of week. <code>15 18 * * *</code> means 18:15 every day. Use a <b>user crontab</b>, absolute paths, and no <code>sudo</code> in the entry.</p><div class="code" data-lang="none" data-name="crontab -e"><pre>LAB=/home/REPLACE_USER/sam-lab
+15 18 * * * /bin/bash $LAB/backup.sh &gt;&gt; $LAB/backup.log 2&gt;&amp;1</pre></div><p class="mt"><code>&gt;&gt;</code> appends output to a log and <code>2&gt;&amp;1</code> sends errors there too. Replace the username. For a short supervised test, pick an upcoming minute, keep the VM running, then restore the intended schedule.</p></section>
+<section class="s"><div class="eb">Visual guide</div><h2>The five cron fields</h2><div class="g2"><div><ul class="lst"><li>Minute, hour, day of month, month, day of week.</li><li><code>*</code> means every.</li><li>Use a user crontab, absolute paths and no <code>sudo</code>.</li></ul></div><svg viewBox="0 0 480 176" role="img"><title>15 18 star star star means every day at 18:15</title><rect class="sv-hl" x="10" y="12" width="84" height="66" rx="8"/><text class="sv-tx" x="52.0" y="42.0" text-anchor="middle">15</text><text class="sv-mu" x="52.0" y="65.0" text-anchor="middle">minute</text><rect class="sv-hl" x="104" y="12" width="84" height="66" rx="8"/><text class="sv-tx" x="146.0" y="42.0" text-anchor="middle">18</text><text class="sv-mu" x="146.0" y="65.0" text-anchor="middle">hour</text><rect class="sv-box" x="198" y="12" width="84" height="66" rx="8"/><text class="sv-tx" x="240.0" y="42.0" text-anchor="middle">*</text><text class="sv-mu" x="240.0" y="65.0" text-anchor="middle">day</text><rect class="sv-box" x="292" y="12" width="84" height="66" rx="8"/><text class="sv-tx" x="334.0" y="42.0" text-anchor="middle">*</text><text class="sv-mu" x="334.0" y="65.0" text-anchor="middle">month</text><rect class="sv-box" x="386" y="12" width="84" height="66" rx="8"/><text class="sv-tx" x="428.0" y="42.0" text-anchor="middle">*</text><text class="sv-mu" x="428.0" y="65.0" text-anchor="middle">weekday</text><text class="sv-tx" x="10" y="122" text-anchor="start">15 18 * * * = every day at 18:15</text><text class="sv-mu" x="10" y="152" text-anchor="start">Example. Pick your own time.</text></svg></div></section>
+<section class="s"><div class="eb">Evidence</div><h2>No output? Look at the evidence</h2><div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>crontab -l
+systemctl status cron --no-pager
+grep CRON /var/log/syslog
+journalctl -u cron -n 30 --no-pager
+cat "$LAB/backup.log"</pre></div></div><div><ul class="lst"><li>Wrong paths, a stopped daemon or VM, a different environment, or inaccessible logs can explain no output.</li><li><code>grep CRON /var/log/syslog</code> only helps where that file is populated. Otherwise use the journal.</li><li>A missing syslog file does not prove cron failed.</li><li>Check <code>date</code> for time and timezone.</li></ul></div></div></section>
+<section class="s"><div class="eb">Retention</div><h2>Preview before you delete</h2><div class="code" data-lang="sh" data-name="terminal"><pre>find "$LAB/backups" -type f -name 'sam-*.tar.gz' \
+  -mtime +28 -print
+# Review the list. Only then add -delete:
+find "$LAB/backups" -type f -name 'sam-*.tar.gz' \
+  -mtime +28 -delete</pre></div><p class="mt">Retention must be implemented, not assumed. <code>-mtime +28</code> counts whole days, so it is not an exact four-week deadline. Match only the dedicated backup directory and file pattern.</p></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Preview, review, then delete</h2><div class="g2"><div><ul class="lst"><li><code>-mtime +28</code> counts whole days.</li><li>Run with <code>-print</code> first and read the list.</li><li>Match only the dedicated backup directory.</li></ul></div><svg viewBox="0 0 480 186" role="img"><title>Three old archives are delete candidates, three recent ones are kept</title><text class="sv-mu" x="10" y="24" text-anchor="start">older than 28 days</text><text class="sv-mu" x="262" y="24" text-anchor="start">recent</text><rect class="sv-bad" x="10" y="40" width="64" height="44" rx="8"/><text class="sv-tx" x="42.0" y="68.0" text-anchor="middle">old</text><rect class="sv-bad" x="89" y="40" width="64" height="44" rx="8"/><text class="sv-tx" x="121.0" y="68.0" text-anchor="middle">old</text><rect class="sv-bad" x="168" y="40" width="64" height="44" rx="8"/><text class="sv-tx" x="200.0" y="68.0" text-anchor="middle">old</text><rect class="sv-ok" x="247" y="40" width="64" height="44" rx="8"/><text class="sv-tx" x="279.0" y="68.0" text-anchor="middle">kept</text><rect class="sv-ok" x="326" y="40" width="64" height="44" rx="8"/><text class="sv-tx" x="358.0" y="68.0" text-anchor="middle">kept</text><rect class="sv-ok" x="405" y="40" width="64" height="44" rx="8"/><text class="sv-tx" x="437.0" y="68.0" text-anchor="middle">kept</text><path class="sv-line" d="M247 30V100"/><rect class="sv-hl" x="10" y="120" width="200" height="44" rx="8"/><text class="sv-tx" x="110.0" y="148.0" text-anchor="middle">1 -print: preview</text><rect class="sv-bad" x="230" y="120" width="240" height="44" rx="8"/><text class="sv-tx" x="350.0" y="148.0" text-anchor="middle">2 -delete after review</text></svg></div></section>
+<section class="s"><div class="eb">Optional</div><h2>One-shot jobs and user timers</h2><div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>at now + 2 minutes
+# type an absolute-path command
+# finish with Ctrl+D
+atq</pre></div><p class="mt"><code>at</code> needs its daemon running.</p></div><div><div class="code" data-lang="none" data-name="sam-backup.timer"><pre>[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target</pre></div><p class="mt">The service uses <code>Type=oneshot</code>. Use <code>systemctl --user</code> to enable and list it. It needs a working user manager. Inspect <code>man anacron</code> and <code>/etc/anacrontab</code>, but do not edit the system schedule.</p></div></div></section>
+<section class="s"><div class="eb">FAQ</div><h2>Common questions</h2><div class="g2 mt"><div class="c"><b>Is an rsync copy automatically a historical backup?</b><br>No. Design and test independent retention and recovery.</div><div class="c"><b>Will a user cron job run while the VM is off?</b><br>No. Keep the VM and daemon available, and compare catch-up tools separately.</div><div class="c"><b>Does a successful archive command prove recovery?</b><br>No. Restore into another directory and compare.</div><div class="c"><b>My environment differs.</b><br>Record the distribution, error and configuration. Do not assume WSL, hardware and a VM behave the same.</div></div></section>
+<section class="s"><div class="eb">Cheatsheet 1 of 2</div><h2>Back up and restore</h2><p>Set <code>LAB="$HOME/sam-lab"</code> first.</p><div class="csw"><table class="cs"><thead><tr><th>#</th><th>Command</th><th>What it does</th><th>Example</th></tr></thead><tbody><tr><td>1</td><td><code>tar -czf</code></td><td>Create an archive outside the source</td><td><code>tar -czf &quot;$LAB/backups/sam-demo.tar.gz&quot; -C &quot;$LAB&quot; source</code></td></tr><tr><td>2</td><td><code>tar -tzf</code></td><td>List before extraction</td><td><code>tar -tzf &quot;$LAB/backups/sam-demo.tar.gz&quot;</code></td></tr><tr><td>3</td><td><code>tar -xzf</code></td><td>Restore elsewhere</td><td><code>tar -xzf ARCHIVE -C &quot;$LAB/restore&quot;</code></td></tr><tr><td>4</td><td><code>diff -r</code></td><td>Compare original and recovered</td><td><code>diff -r &quot;$LAB/source&quot; &quot;$LAB/restore/source&quot;</code></td></tr><tr><td>5</td><td><code>rsync -av</code></td><td>Copy without deleting</td><td><code>rsync -av &quot;$LAB/source/&quot; &quot;$LAB/rsync-copy/&quot;</code></td></tr></tbody></table></div><p class="when"><b>When you’d use this:</b> a directory was damaged and you must prove recovery.</p></section>
+<section class="s"><div class="eb">Cheatsheet 2 of 2</div><h2>Schedule and investigate</h2><p>Test before you trust automation.</p><div class="csw"><table class="cs"><thead><tr><th>#</th><th>Command</th><th>What it does</th><th>Example</th></tr></thead><tbody><tr><td>6</td><td><code>crontab -e</code></td><td>Edit the user schedule</td><td><code>crontab -e</code></td></tr><tr><td>7</td><td><code>crontab -l</code></td><td>Inspect it</td><td><code>crontab -l</code></td></tr><tr><td>8</td><td><code>date</code></td><td>Time and timezone</td><td><code>date</code></td></tr><tr><td>9</td><td><code>journalctl -u cron</code></td><td>Cron’s journal</td><td><code>journalctl -u cron -n 30 --no-pager</code></td></tr><tr><td>10</td><td><code>find -mtime +28 -print</code></td><td>Preview retention matches</td><td><code>find DIR -name &#x27;sam-*.tar.gz&#x27; -mtime +28 -print</code></td></tr><tr><td>11</td><td><code>at / atq</code></td><td>One-shot job and queue</td><td><code>at now + 2 minutes</code></td></tr><tr><td>12</td><td><code>systemctl --user list-timers</code></td><td>Prepared user timers</td><td><code>systemctl --user list-timers</code></td></tr></tbody></table></div><p class="when"><b>When you’d use this:</b> a job did not run when you expected.</p></section>
+<section class="s"><div class="eb">Recap and activity</div><h2>Check yourself</h2><p>Restore into a <b class='hl'>different</b> place, then compare.</p><div class="q2"><div class="c"><b>1. Where should the restore test go?</b><span class="opts">A. Over the source · B. A different directory, preserving the source · C. Inside the archive · D. <code>/etc</code></span></div><div class="c"><b>2. What can explain no cron output?</b><span class="opts">A. Wrong paths or a stopped daemon or VM · B. The archive is too small · C. <code>diff</code> was used · D. Nothing can</span></div><div class="c"><b>3. Does a successful archive command prove recovery?</b><span class="opts">A. Yes · B. No, restore and compare · C. Only with <code>-v</code> · D. Only with rsync</span></div><div class="c"><b>4. Will a user cron job replay after the VM was off?</b><span class="opts">A. Yes · B. No, it normally does not · C. Only on Ubuntu · D. Only with <code>sudo</code></span></div><div class="c"><b>5. What should come before <code>find ... -delete</code>?</b><span class="opts">A. Nothing · B. The same <code>find</code> with <code>-print</code>, reviewed · C. A reboot · D. <code>chmod 777</code></span></div></div></section>
+<section class="s"><div class="eb">Answer key</div><h2>Answers and reasons</h2><ol class="lst mt"><li><b>B.</b> A different directory, so the source stays unchanged during verification.</li><li><b>A.</b> Wrong paths, a stopped daemon or VM, a different environment or inaccessible logs. Inspect the evidence.</li><li><b>B.</b> Restore and compare the contents.</li><li><b>B.</b> Cron normally does not replay a missed user job after power-off.</li><li><b>B.</b> Preview the bounded matches with <code>-print</code>, review them, then add <code>-delete</code>.</li></ol></section>
+<section class="s"><div class="hero"><div><div class="eb">Next up</div><h2>Module 12: IP configuration and network troubleshooting</h2><p>A browser says a name cannot be reached. You will find whether the cause is addressing, routing, DNS or the service.</p><p><b>Remember:</b> a schedule is only proven by evidence it actually ran.</p></div><svg viewBox="0 0 480 200" role="img"><title>Address, route, name, service</title><rect class="sv-box" x="10" y="70" width="100" height="60" rx="8"/><text class="sv-tx" x="24" y="106">Address</text><rect class="sv-box" x="125" y="70" width="100" height="60" rx="8"/><text class="sv-tx" x="139" y="106">Route</text><rect class="sv-box" x="240" y="70" width="100" height="60" rx="8"/><text class="sv-tx" x="254" y="106">Name</text><rect class="sv-hl" x="355" y="70" width="115" height="60" rx="8"/><text class="sv-tx" x="369" y="106">Service</text></svg></div></section>
+<script>(function(){function fl(e){e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash')}var m=['Step 1 of 4: tar -czf packs the source into a .tar.gz placed outside the source.', 'Step 2 of 4: tar -tzf lists what is inside without extracting.', 'Step 3 of 4: tar -xzf extracts into a different directory.', 'Step 4 of 4: diff -r prints nothing when both trees match. Silence is the good result.'],i=0,n=document.getElementById('t-n'),r=document.getElementById('t-r'),s=document.getElementById('t-s');function show(){fl(s);s.textContent=m[i];for(var k=0;k<4;k++)document.getElementById('t'+k).classList.toggle('on',k===i);n.disabled=i===3;r.disabled=i===0}n.addEventListener('click',function(){if(i<3){i++;show()}});r.addEventListener('click',function(){i=0;show()});show();})();</script>
+<script>
+(function(){
+var S=[].slice.call(document.querySelectorAll('.s')),i=0,z=1,bar=document.getElementById('bar'),ctr=document.getElementById('ctr'),help=document.getElementById('help');
+try{z=parseFloat(localStorage.getItem('deck-zoom'))||1}catch(e){}
+function typing(t){return t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)}
+function lab(){ctr.textContent=(i+1)+' / '+S.length+(z!==1?' · '+Math.round(z*100)+'%':'')}
+function show(n){n=Math.max(0,Math.min(S.length-1,n));S.forEach(function(s,k){var on=k===n;s.classList.toggle('on',on);s.classList.toggle('prev',k<n);s.setAttribute('aria-hidden',on?'false':'true');if(on)s.removeAttribute('inert');else s.setAttribute('inert','')});
+S[n].scrollTop=0;i=n;bar.style.width=((n+1)/S.length*100)+'%';lab()}
+function zoom(d){z=d===0?1:Math.max(.7,Math.min(2,Math.round((z+d)*100)/100));S.forEach(function(s){s.style.zoom=z});try{localStorage.setItem('deck-zoom',z)}catch(e){}lab()}
+function nx(){show(i+1)}function pv(){show(i-1)}
+document.addEventListener('keydown',function(e){if(typing(e.target))return;var k=e.key;
+ if(e.ctrlKey||e.metaKey){if(k==='+'||k==='='){e.preventDefault();zoom(.1)}else if(k==='-'){e.preventDefault();zoom(-.1)}else if(k==='0'){e.preventDefault();zoom(0)}return}
+ if(k==='ArrowRight'||k===' '||k==='PageDown'){e.preventDefault();nx()}else if(k==='ArrowLeft'||k==='PageUp'){e.preventDefault();pv()}
+ else if(k==='Home')show(0);else if(k==='End')show(S.length-1);else if(k==='?')help.classList.toggle('on');else if(k==='Escape')help.classList.remove('on')});
+document.addEventListener('contextmenu',function(e){e.preventDefault();nx()});
+['mousedown','mouseup','auxclick'].forEach(function(t){window.addEventListener(t,function(e){
+ if(e.button===3||e.button===4){e.preventDefault();e.stopImmediatePropagation();if(t==='mousedown'){if(e.button===4)nx();else pv()}}},true)});
+window.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();zoom(e.deltaY<0?.1:-.1)}},{passive:false});
+history.pushState(null,'',location.href);window.addEventListener('popstate',function(){history.pushState(null,'',location.href)});
+var tx=0,ty=0;document.addEventListener('touchstart',function(e){tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+document.addEventListener('touchend',function(e){var dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){dx<0?nx():pv()}},{passive:true});
+/* syntax highlighting: single pass, per language */
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+var KW={js:'import|from|export|default|function|const|let|var|for|of|in|if|else|return|async|await|new|class|try|catch|finally|throw|type|interface',
+ py:'import|from|def|class|return|if|elif|else|for|while|in|not|and|or|try|except|finally|raise|with|as|lambda|None|True|False'};
+function hl(src,lang){var g=/^(js|ts|tsx|jsx)$/.test(lang)?'js':lang==='py'?'py':null;if(!g)return esc(src);
+ var cm=g==='py'?'#[^\n]*':'\\/\\/[^\n]*|\\/\\*[\\s\\S]*?\\*\\/';
+ var re=new RegExp('('+cm+')|("[^"\\n]*"|\'[^\'\\n]*\')|(\\b(?:'+KW[g]+')\\b)|(\\b\\d+(?:\\.\\d+)?\\b)|(\\b[A-Za-z_]\\w*(?=\\())','g'),o='',l=0,m;
+ while((m=re.exec(src))){o+=esc(src.slice(l,m.index));var c=m[1]?'tc':m[2]?'ts':m[3]?'tk':m[4]?'tn':'tf';o+='<span class="'+c+'">'+esc(m[0])+'</span>';l=re.lastIndex}
+ return o+esc(src.slice(l))}
+document.querySelectorAll('.code').forEach(function(d){var pre=d.querySelector('pre'),src=pre.textContent.replace(/\n+$/,''),h=document.createElement('header'),n=document.createElement('span'),b=document.createElement('button');
+ n.textContent=d.getAttribute('data-name')||'Code';b.className='btn';b.type='button';b.textContent='Copy';b.setAttribute('aria-label','Copy code');h.appendChild(n);h.appendChild(b);d.insertBefore(h,pre);
+ pre.innerHTML=hl(src,d.getAttribute('data-lang')||'none');pre.tabIndex=0;
+ b.addEventListener('click',function(){var done=function(){b.textContent='Copied!';b.classList.add('done');setTimeout(function(){b.textContent='Copy';b.classList.remove('done')},1400)};
+  if(navigator.clipboard)navigator.clipboard.writeText(src).then(done,done);else done()})});
+/* stepper demo */
+document.querySelectorAll('.stepper').forEach(function(st){var items=[].slice.call(st.querySelectorAll('li')),k=-1,bar=document.createElement('div'),bk=document.createElement('button'),fw=document.createElement('button'),sp=document.createElement('span');
+ bar.className='stepper-bar';bk.className=fw.className='btn';bk.type=fw.type='button';bk.textContent='Back';fw.textContent='Next step';sp.setAttribute('aria-live','polite');sp.className='mu';
+ bar.appendChild(bk);bar.appendChild(fw);bar.appendChild(sp);st.appendChild(bar);
+ function r(){items.forEach(function(li,j){li.classList.toggle('on',j<=k)});bk.disabled=k<0;fw.disabled=k>=items.length-1;sp.textContent=k<0?'Predict first, then step through.':'Step '+(k+1)+' of '+items.length+(k===items.length-1?' (done)':'')}
+ bk.addEventListener('click',function(){if(k>=0){k--;r()}});fw.addEventListener('click',function(){if(k<items.length-1){k++;r()}});r()});
+/* narrow screens: wide diagrams keep full-size text and scroll inside their own box */
+function fitSvgs(){var narrow=innerWidth<=800;document.querySelectorAll('.s svg').forEach(function(v){var vb=(v.getAttribute('viewBox')||'').split(/[ ,]+/),w=parseFloat(vb[2])||0;
+ if(narrow&&w>=300){if(!v.parentNode.classList.contains('svwrap')){var wr=document.createElement('div');wr.className='svwrap';v.parentNode.insertBefore(wr,v);wr.appendChild(v)}v.style.minWidth=w+'px';v.style.maxHeight='none'}
+ else{v.style.minWidth='';v.style.maxHeight=''}})}
+var rt;addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(fitSvgs,120)});fitSvgs();
+S.forEach(function(s){s.style.zoom=z});show(0)})();
+</script>
+</body>
+</html>

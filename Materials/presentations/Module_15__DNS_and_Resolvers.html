@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Module 15: DNS Fundamentals and Client Resolution</title>
+<style>
+/* ===== THEME TOKENS: replace these per deck (see references/design-rules.md) ===== */
+:root{
+  color-scheme:light dark;
+  --bg:#f6f5f2; --panel:#ffffff; --panel2:#ecebe6; --tx:#1b1b1f; --mu:#5a5a63;
+  --accent:#2f5fd0; --accent-hover:#234aa6;
+  --ok:#1f7a3d; --bad:#b3261e; --warn:#8a5a00; --line:#c9c7bf;
+  --code-bg:#15151a; --code-tx:#e8e8ee; --code-bar:#23232b;
+  --k:#d8b4fe; --s:#86efac; --n:#fdba74; --f:#7dd3fc; --c:#8b8ba0;
+  --font-display:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-body:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#101114; --panel:#1a1c21; --panel2:#23262d; --tx:#eceef2; --mu:#a9aebb;
+    --accent:#7aa2ff; --accent-hover:#5c86ec;
+    --ok:#5fd48a; --bad:#ff8c84; --warn:#f0c15a; --line:#343842;
+  }
+}
+/* ===== BASE (usually unchanged) ===== */
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--accent) var(--bg)}
+@supports not (scrollbar-color:auto){
+  ::-webkit-scrollbar{width:14px;height:14px}
+  ::-webkit-scrollbar-track{background:var(--bg);border:2px solid var(--line)}
+  ::-webkit-scrollbar-thumb{background:var(--accent);border:3px solid var(--bg);border-radius:8px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--accent-hover)}
+  ::-webkit-scrollbar-corner{background:var(--bg)}
+}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:18px/1.6 var(--font-body);overflow:hidden}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#bar{position:fixed;top:0;left:0;height:4px;width:0;background:var(--accent);z-index:9;transition:width 350ms var(--ease)}
+#ctr{position:fixed;right:18px;bottom:12px;font-size:16px;color:var(--mu);z-index:9}
+.s{position:absolute;inset:0;padding:36px 7vw 52px;overflow:auto;opacity:0;visibility:hidden;transform:translateX(36px);
+  transition:opacity 350ms var(--ease),transform 350ms var(--ease),visibility 0s linear 350ms;scrollbar-gutter:stable}
+.s.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.s.prev{transform:translateX(-36px)}
+@media (prefers-reduced-motion:reduce){.s,.s.prev{transform:none}#bar{transition:none}.spin{animation:none!important}}
+.eb{font-size:17px;font-weight:600;color:var(--accent);margin:0 0 2px}
+h1,h2{font-family:var(--font-display);margin:.1em 0 .5em;line-height:1.15}
+h1{font-size:clamp(34px,5vw,54px)}h2{font-size:clamp(28px,3.4vw,40px)}
+h3{margin:0 0 .3em;font-size:20px;font-family:var(--font-display)}
+p{margin:.3em 0}ul,ol{margin:.3em 0;padding-left:1.2em}li{margin:.25em 0}
+.g2,.g3{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2>*,.g3>*{min-width:0}.mt{margin-top:18px}
+@media (max-width:800px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+.c{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;min-width:0}
+.c.pend{border-color:var(--warn)}
+code,.k{font-family:var(--font-mono);font-size:16px;background:var(--panel2);padding:1px 6px;border-radius:5px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mu{color:var(--mu)}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--panel2)}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:center;min-height:68vh}
+@media (max-width:800px){.hero{grid-template-columns:minmax(0,1fr)}}
+.opts{display:block;color:var(--mu)}
+.q2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+.q2>.c:last-child:nth-child(odd){grid-column:1/-1;justify-self:center;width:calc(50% - 10px)}
+@media (max-width:800px){.q2{grid-template-columns:minmax(0,1fr)}.q2>.c:last-child:nth-child(odd){width:auto}}
+/* SVG: author viewBox ~480 wide, font-size >=17; use these classes so diagrams follow the theme */
+svg{display:block;margin:auto;width:100%;height:auto;max-height:clamp(220px,40vh,340px)}
+.sv-box{fill:var(--panel);stroke:var(--line);stroke-width:2}.sv-hl{fill:var(--panel2);stroke:var(--accent);stroke-width:2}
+.sv-ok{fill:var(--panel);stroke:var(--ok);stroke-width:2}.sv-bad{fill:var(--panel);stroke:var(--bad);stroke-width:2}
+.sv-tx{fill:var(--tx);font-size:17px}.sv-mu{fill:var(--mu);font-size:17px}.sv-line{stroke:var(--accent);stroke-width:2;fill:none}
+.svwrap{overflow-x:auto;max-width:100%;scrollbar-gutter:stable}
+/* Buttons: tactile press */
+.btn{font:600 16px var(--font-body);color:var(--tx);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 14px;
+  cursor:pointer;box-shadow:0 4px 0 var(--line);transform:translateY(0);transition:transform 120ms var(--ease),box-shadow 120ms var(--ease)}
+.btn:active{transform:translateY(4px);box-shadow:0 0 0 var(--line)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}.btn.done{color:var(--ok);transform:translateY(4px);box-shadow:inset 0 3px 6px var(--line)}
+@media (hover:hover) and (pointer:fine){.btn:not([disabled]):hover{border-color:var(--accent)}}
+/* Code cards: <div class="code" data-lang="js|ts|tsx|py|sh|json|none" data-name="file"><pre>escaped code</pre></div> */
+.code{display:flex;flex-direction:column;background:var(--code-bg);color:var(--code-tx);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+.code header{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;background:var(--code-bar);font-size:16px;color:#c9c9d6}
+.code pre{flex:1;overflow:auto;min-height:0;margin:0;padding:14px;font:16px/1.55 var(--font-mono);scrollbar-gutter:stable}
+.code .btn{color:#1b1b1f;background:#ecebe6;border-color:#8b8ba0;box-shadow:0 4px 0 #8b8ba0}
+.tk{color:var(--k)}.ts{color:var(--s)}.tn{color:var(--n)}.tf{color:var(--f)}.tc{color:var(--c)}
+.row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;height:min(540px,62vh);align-items:stretch}
+.row>*{height:100%;min-height:0;overflow:auto}.row>.code{overflow:hidden}
+@media (max-width:800px){.row{grid-template-columns:minmax(0,1fr);height:auto}.row>*{height:auto}}
+/* Predict-then-trace stepper (optional demo): <div class="stepper"><ol><li>…</li></ol></div> */
+.stepper li{color:var(--mu)}.stepper li.on{color:var(--tx);font-weight:600}.stepper-bar{display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
+#help{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:20}
+#help.on{display:grid}#help div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 30px;max-width:min(520px,90vw)}
+/* ===== DECK-SPECIFIC CSS ===== */
+/* Visual thesis: a labelled patch panel. Slate, ink, one cyan patch cable. */
+:root{--bg:#eceff2;--panel:#fff;--panel2:#dde3e8;--tx:#13212b;--mu:#46586a;--accent:#0a6a85;--accent-hover:#07536a;--line:#b9c4cd}
+@media (prefers-color-scheme:dark){:root{--bg:#0d171e;--panel:#15232c;--panel2:#1e303b;--tx:#e8eef2;--mu:#a3b4c1;--accent:#5cc8e6;--accent-hover:#3fb0cf;--line:#2f4452}}
+.demo{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+.say{min-height:3.2em;font-family:var(--font-mono);color:var(--tx)}
+.lst{margin:0;padding-left:1.1em;line-height:1.55}
+/* Motion kept after the animation gate: 4 items, all transform/opacity, all under 500ms */
+:root{--hl:color-mix(in srgb,var(--accent) 24%,transparent)}
+.hl{position:relative;z-index:0}
+.hl::after{content:"";position:absolute;inset:55% -3px 0;background:var(--hl);z-index:-1;transform:scaleX(0);transform-origin:left;transition:transform 400ms var(--ease) 250ms}
+.s.on .hl::after{transform:scaleX(1)}
+.pkt{fill:var(--accent);opacity:0}
+.s.on .pkt{animation:pkt 1.4s var(--ease) .4s both}
+@keyframes pkt{0%{opacity:0;transform:translateX(0)}15%{opacity:1}100%{opacity:1;transform:translateX(235px)}}
+@keyframes fl{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
+.flash{animation:fl 200ms var(--ease)}
+.ov{opacity:0;transition:opacity 160ms ease-out}
+.ov.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.hl::after{transition:none}.s.on .pkt{animation:none}.flash{animation:none}.ov{transition:none}}
+.big{font-size:2rem;font-weight:700;color:var(--accent);line-height:1.1}
+.bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;background:var(--accent);transform-origin:left}
+input[type=range]{accent-color:var(--accent);width:100%;min-height:32px}
+.fillbar{transform-box:fill-box;transform-origin:left;transition:transform 160ms ease-out}
+@media (prefers-reduced-motion:reduce){.fillbar{transition:none}}
+.fig{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.fig img{width:100%;max-height:min(360px,48vh);object-fit:contain;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+.fig figcaption{font-size:16px;color:var(--mu);line-height:1.4}
+.fig.tall img{max-height:min(500px,66vh)}
+.csw{overflow-x:auto;margin-top:6px}
+.cs{width:100%;border-collapse:collapse}
+.cs th,.cs td{padding:7px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35}
+.cs th{color:var(--mu);font-weight:600}
+.cs td:first-child{color:var(--mu);width:2.4em}
+.cs code{white-space:nowrap}
+.when{margin-top:10px;color:var(--mu)}
+
+</style>
+</head>
+<body>
+<div id="bar"></div><div id="ctr" aria-live="off"></div>
+<div id="help" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"><div><h3>Shortcuts</h3>
+<p>→ · Space · PageDown · Right-click · Mouse5: next<br>← · PageUp · Mouse4: previous<br>Home / End: first / last<br>Ctrl + / − / 0 or Ctrl + scroll: text size<br>?: this panel · Esc: close · Swipe on touch screens</p></div></div>
+<section class="s"><div class="hero"><div><div class="eb">System Administration · Module 15</div><h2>Why does one client resolve a name differently?</h2><p>Compare local overrides, resolver settings, caches and direct server answers. You will:</p><ul class="lst"><li>tell a <b class='hl'>hosts-file</b> override from a DNS record</li><li>inspect the resolver manager actually in use</li><li>query a small isolated demonstration zone</li></ul></div><svg viewBox="0 0 480 220" role="img"><title>Layers that can answer a name</title><rect class="sv-box" x="60" y="8" width="360" height="40" rx="8"/><text class="sv-tx" x="74" y="34">1 /etc/hosts override</text><rect class="sv-box" x="60" y="58" width="360" height="40" rx="8"/><text class="sv-tx" x="74" y="84">2 Resolver and its cache</text><rect class="sv-box" x="60" y="108" width="360" height="40" rx="8"/><text class="sv-tx" x="74" y="134">3 The DNS server asked</text><rect class="sv-hl" x="60" y="158" width="360" height="40" rx="8"/><text class="sv-tx" x="74" y="184">4 The record itself</text></svg></div></section>
+<section class="s"><div class="eb">Concept</div><h2>DNS is a distributed directory</h2><div class="g2"><div><ul class="lst"><li>A resolver asks for records: <b>A</b> (IPv4), <b>AAAA</b> (IPv6), <b>CNAME</b> (alias), <b>MX</b> (mail).</li><li>Caches and search settings can make two machines answer differently.</li><li>A <b>hosts-file</b> entry is a private note on one machine.</li><li>It does not change the shared directory.</li></ul></div><div><svg viewBox="0 0 480 200" role="img"><title>A hosts entry affects one machine; DNS serves the network</title><rect class="sv-hl" x="10" y="20" width="215" height="70" rx="8"/><text class="sv-tx" x="24" y="51">/etc/hosts</text><text class="sv-mu" x="24" y="75">one machine only</text><rect class="sv-box" x="255" y="20" width="215" height="70" rx="8"/><text class="sv-tx" x="269" y="51">DNS server</text><text class="sv-mu" x="269" y="75">network-wide</text><text class="sv-mu" x="10" y="140">Query each layer to explain a difference</text></svg></div></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Who answers first?</h2><div class="g2"><div><ul class="lst"><li>The app asks for a name.</li><li>Local sources such as <code>/etc/hosts</code> are typically checked first.</li><li>Then the resolver and its cache, then a DNS server.</li></ul></div><svg viewBox="0 0 480 152" role="img"><title>App, hosts file, resolver and cache, DNS server</title><rect class="sv-box" x="10" y="12" width="98" height="76" rx="8"/><text class="sv-tx" x="59.0" y="47.0" text-anchor="middle">App</text><text class="sv-mu" x="59.0" y="70.0" text-anchor="middle">asks</text><path class="sv-line" d="M111 50.0L127 50.0M119.1 45.7L127 50.0L119.1 54.3"/><rect class="sv-hl" x="130" y="12" width="98" height="76" rx="8"/><text class="sv-tx" x="179.0" y="47.0" text-anchor="middle">hosts</text><text class="sv-mu" x="179.0" y="70.0" text-anchor="middle">local file</text><path class="sv-line" d="M231 50.0L247 50.0M239.1 45.7L247 50.0L239.1 54.3"/><rect class="sv-box" x="250" y="12" width="98" height="76" rx="8"/><text class="sv-tx" x="299.0" y="47.0" text-anchor="middle">Resolver</text><text class="sv-mu" x="299.0" y="70.0" text-anchor="middle">cache</text><path class="sv-line" d="M351 50.0L367 50.0M359.1 45.7L367 50.0L359.1 54.3"/><rect class="sv-box" x="370" y="12" width="98" height="76" rx="8"/><text class="sv-tx" x="419.0" y="47.0" text-anchor="middle">Server</text><text class="sv-mu" x="419.0" y="70.0" text-anchor="middle">answers</text><text class="sv-mu" x="10" y="124" text-anchor="start">First match answers</text><text class="sv-mu" x="10" y="150" text-anchor="start">That is why clients can differ</text></svg></div></section>
+<section class="s"><div class="eb">Client</div><h2>Inspect before you edit</h2><div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>cat /etc/hosts
+ls -l /etc/resolv.conf
+cat /etc/resolv.conf
+resolvectl status
+dig APPROVED_NAME
+nslookup APPROVED_NAME</pre></div></div><div><ul class="lst"><li><code>/etc/hosts</code>: local overrides.</li><li><code>ls -l</code> shows whether <code>resolv.conf</code> is a link to a generated file.</li><li><code>resolvectl</code> applies only where systemd-resolved is used.</li><li><code>dig</code> and <code>nslookup</code> both look up records.</li></ul></div></div></section>
+<section class="s"><div class="eb">resolv.conf</div><h2>Who owns this file?</h2><div class="g2"><div><ul class="lst"><li>It may be generated by systemd-resolved, NetworkManager or another manager.</li><li>A manual edit can <b>disappear</b>.</li><li>Do not overwrite it to fix every lookup.</li><li>Identify its manager, then compare direct queries with local resolution.</li></ul></div><div><svg viewBox="0 0 480 210" role="img"><title>A manager writes resolv.conf; manual edits can be overwritten</title><rect class="sv-hl" x="10" y="20" width="200" height="60" rx="8"/><text class="sv-tx" x="24" y="56">Manager</text><path class="sv-line" d="M214 50H256M249 44L256 50L249 56"/><rect class="sv-box" x="260" y="20" width="210" height="60" rx="8"/><text class="sv-tx" x="274" y="56">resolv.conf</text><text class="sv-mu" x="10" y="130">Edits can be replaced</text></svg></div></div></section>
+<section class="s"><div class="eb">Isolate</div><h2>Ask one server directly</h2><div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>dig APPROVED_NAME
+dig @SERVER_IP APPROVED_NAME
+nslookup APPROVED_NAME SERVER_IP</pre></div></div><div><ul class="lst"><li><code>dig @SERVER</code> asks that server directly and skips local resolver settings.</li><li>Compare it with the normal lookup.</li><li>A difference points at a hosts entry, cache, search setting or resolver, not the server.</li></ul></div></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Four common record types</h2><div class="g2"><div><ul class="lst"><li><b>A</b> and <b>AAAA</b> map a name to an address.</li><li><b>CNAME</b> is an alias to another name.</li><li><b>MX</b> names the mail server.</li></ul></div><svg viewBox="0 0 480 200" role="img"><title>A, AAAA, CNAME and MX records</title><rect class="sv-hl" x="10" y="10" width="215" height="80" rx="8"/><text class="sv-tx" x="117.5" y="47.0" text-anchor="middle">A</text><text class="sv-mu" x="117.5" y="70.0" text-anchor="middle">name to IPv4</text><rect class="sv-hl" x="255" y="10" width="215" height="80" rx="8"/><text class="sv-tx" x="362.5" y="47.0" text-anchor="middle">AAAA</text><text class="sv-mu" x="362.5" y="70.0" text-anchor="middle">name to IPv6</text><rect class="sv-box" x="10" y="108" width="215" height="80" rx="8"/><text class="sv-tx" x="117.5" y="145.0" text-anchor="middle">CNAME</text><text class="sv-mu" x="117.5" y="168.0" text-anchor="middle">alias to a name</text><rect class="sv-box" x="255" y="108" width="215" height="80" rx="8"/><text class="sv-tx" x="362.5" y="145.0" text-anchor="middle">MX</text><text class="sv-mu" x="362.5" y="168.0" text-anchor="middle">mail for the domain</text></svg></div></section>
+<section class="s"><div class="eb">Demo only</div><h2>BIND on loopback, one isolated zone</h2><p class="warn"><b>Instructor demonstration on a separate snapshot.</b> Not a classroom DNS deployment. The project does not need a DNS role.</p><ul class="lst"><li>Zone <code>lab.test</code>: <code>.test</code> avoids inventing a real domain.</li><li>Recursion <b>off</b>, listen on <b>loopback only</b>. Never open a recursive resolver to the classroom.</li><li>Check paths in the guest. The ones shown are the Ubuntu and Debian package layout.</li><li>Install <code>bind9</code> and <code>dnsutils</code>. Back up <code>named.conf.options</code> and <code>named.conf.local</code> first.</li></ul></section>
+<section class="s"><div class="eb">BIND 1 of 2</div><h2>Options and zone declaration</h2><div class="g2"><div><p><code>/etc/bind/named.conf.options</code>. Do not add a second options block.</p><div class="code" data-lang="none" data-name="named.conf.options"><pre>options {
+    directory "/var/cache/bind";
+    recursion no;
+    listen-on { 127.0.0.1; };
+    listen-on-v6 { none; };
+    allow-query { localhost; };
+};</pre></div></div><div><p><code>/etc/bind/named.conf.local</code></p><div class="code" data-lang="none" data-name="named.conf.local"><pre>zone "lab.test" {
+    type master;
+    file "/etc/bind/db.lab.test";
+};</pre></div></div></div></section>
+<section class="s"><div class="eb">BIND 2 of 2</div><h2>The zone file</h2><div class="g2"><div><div class="code" data-lang="none" data-name="db.lab.test"><pre>$TTL 300
+@ IN SOA ns.lab.test. admin.lab.test. (
+  2026112401 3600 600 86400 300 )
+@ IN NS ns.lab.test.
+ns IN A 127.0.0.1
+www IN A 127.0.0.1</pre></div></div><div><ul class="lst"><li>One zone file. Loopback is intentional for this local-only demo.</li><li><code>SOA</code> holds the zone’s serial and timers.</li><li><code>NS</code> names the server. <code>A</code> maps names to addresses.</li><li>Name and serial are examples. Use your own.</li></ul></div></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Reading the demo zone</h2><div class="g2"><div><ul class="lst"><li><b>SOA</b>: zone information and serial.</li><li><b>NS</b>: the name server.</li><li><b>A</b>: name to address.</li></ul></div><svg viewBox="0 0 480 228" role="img"><title>Zone file lines for lab.test with SOA, NS and A labelled</title><rect class="sv-box" x="10" y="10" width="460" height="152" rx="8"/><text class="sv-tx" x="24" y="40" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">$TTL 300</text><text class="sv-tx" x="24" y="68" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">@ IN SOA ns.lab.test. admin.lab.test. (</text><text class="sv-tx" x="24" y="96" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">@ IN NS ns.lab.test.</text><text class="sv-tx" x="24" y="124" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">ns IN A 127.0.0.1</text><text class="sv-tx" x="24" y="152" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">www IN A 127.0.0.1</text><rect class="sv-hl" x="10" y="176" width="146" height="40" rx="8"/><text class="sv-tx" x="83.0" y="202.0" text-anchor="middle">SOA: zone info</text><rect class="sv-hl" x="167" y="176" width="146" height="40" rx="8"/><text class="sv-tx" x="240.0" y="202.0" text-anchor="middle">NS: the server</text><rect class="sv-hl" x="324" y="176" width="146" height="40" rx="8"/><text class="sv-tx" x="397.0" y="202.0" text-anchor="middle">A: name to IP</text></svg></div></section>
+<section class="s"><div class="eb">Order</div><h2>Validate before you restart</h2><div class="g2"><div><p>Press Next. A bad file can stop the service loading.</p><div class="demo"><button class="btn" id="d-n">Next step</button><button class="btn" id="d-r" disabled>Start over</button></div><div class="say" id="d-s" aria-live="polite"></div></div><svg viewBox="0 0 480 252" role="img"><title>Validate before you restart</title><g><rect class="sv-box" x="40" y="10" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="d0" x="40" y="10" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="40">1 named-checkconf</text></g><g><rect class="sv-box" x="40" y="72" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="d1" x="40" y="72" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="102">2 named-checkzone lab.test FILE</text></g><g><rect class="sv-box" x="40" y="134" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="d2" x="40" y="134" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="164">3 systemctl restart named</text></g><g><rect class="sv-box" x="40" y="196" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="d3" x="40" y="196" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="226">4 dig @127.0.0.1 www.lab.test A</text></g></svg></div></section>
+<section class="s"><div class="eb">BIND commands</div><h2>Validate, restart and query</h2><div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>sudo named-checkconf
+sudo named-checkzone lab.test \
+  /etc/bind/db.lab.test
+sudo systemctl restart named
+dig @127.0.0.1 www.lab.test A
+nslookup www.lab.test 127.0.0.1</pre></div></div><div><ul class="lst"><li>Check whether the unit is <code>named</code> or a <code>bind9</code> alias before restarting.</li><li>If port 53 is already in use, investigate with <code>ss</code>. Do not stop an unrelated resolver blindly.</li><li>Restore the demo snapshot afterwards.</li></ul></div></div></section>
+<section class="s"><div class="eb">FAQ</div><h2>Common questions</h2><div class="g2 mt"><div class="c"><b>Does <code>/etc/hosts</code> create a network-wide DNS record?</b><br>No. It is a local mapping.</div><div class="c"><b>Should I overwrite <code>resolv.conf</code> to fix every lookup?</b><br>No. Identify its manager and compare direct queries with local resolution.</div><div class="c"><b>Is the BIND example a classroom-wide deployment?</b><br>No. It is a loopback-only instructor demonstration.</div><div class="c"><b>My environment differs.</b><br>Record the distribution, error and configuration. Do not assume WSL, hardware and a VM behave the same.</div></div></section>
+<section class="s"><div class="eb">Cheatsheet</div><h2>Commands for this module</h2><p>The last three are demo only.</p><div class="csw"><table class="cs"><thead><tr><th>#</th><th>Command</th><th>What it does</th><th>Example</th></tr></thead><tbody><tr><td>1</td><td><code>cat /etc/hosts</code></td><td>Local name overrides</td><td><code>cat /etc/hosts</code></td></tr><tr><td>2</td><td><code>ls -l resolv.conf</code></td><td>Ownership and linking</td><td><code>ls -l /etc/resolv.conf</code></td></tr><tr><td>3</td><td><code>resolvectl status</code></td><td>Managed resolver, if used</td><td><code>resolvectl status</code></td></tr><tr><td>4</td><td><code>dig NAME</code></td><td>Inspect DNS records</td><td><code>dig APPROVED_NAME</code></td></tr><tr><td>5</td><td><code>nslookup NAME</code></td><td>Alternate lookup</td><td><code>nslookup APPROVED_NAME</code></td></tr><tr><td>6</td><td><code>named-checkconf</code></td><td>Validate BIND config (demo)</td><td><code>sudo named-checkconf</code></td></tr><tr><td>7</td><td><code>named-checkzone</code></td><td>Validate the zone (demo)</td><td><code>sudo named-checkzone lab.test FILE</code></td></tr><tr><td>8</td><td><code>dig @127.0.0.1</code></td><td>Ask the demo server</td><td><code>dig @127.0.0.1 www.lab.test A</code></td></tr></tbody></table></div><p class="when"><b>When you’d use this:</b> one client resolves a name differently.</p></section>
+<section class="s"><div class="eb">Recap and activity</div><h2>Check yourself</h2><p>Compare the local <b class='hl'>override</b> with the server’s answer.</p><div class="q2"><div class="c"><b>1. Does <code>/etc/hosts</code> create a network-wide DNS record?</b><span class="opts">A. Yes · B. No, it is a local mapping · C. Only for .test · D. Only for IPv6</span></div><div class="c"><b>2. Why might <code>resolv.conf</code> edits disappear?</b><span class="opts">A. A resolver or network manager may regenerate it · B. Linux ignores it · C. Edits need reboot · D. It is read-only always</span></div><div class="c"><b>3. Why validate before restarting BIND?</b><span class="opts">A. It is faster · B. A config or zone error can prevent the service loading · C. It resets the zone · D. It opens port 53</span></div><div class="c"><b>4. What does <code>dig @127.0.0.1 NAME</code> add?</b><span class="opts">A. Asks that server directly, skipping local resolver settings · B. Edits hosts · C. Starts BIND · D. Flushes caches</span></div><div class="c"><b>5. Why is recursion off in the demo?</b><span class="opts">A. To speed it up · B. To avoid an open recursive resolver · C. BIND cannot recurse · D. For IPv6</span></div></div></section>
+<section class="s"><div class="eb">Answer key</div><h2>Answers and reasons</h2><ol class="lst mt"><li><b>B.</b> It is a local mapping on one machine.</li><li><b>A.</b> A resolver or network manager may generate the file.</li><li><b>B.</b> A configuration or zone error can prevent the service from loading.</li><li><b>A.</b> It separates the server’s answer from local resolver configuration.</li><li><b>B.</b> The demo is authoritative-only on loopback. Never expose a recursive resolver to the classroom.</li></ol></section>
+<section class="s"><div class="hero"><div><div class="eb">Next up</div><h2>Module 16: Web server and shared page access</h2><p>Two members publish separate pages on a shared Ubuntu server and check each other’s from another PC.</p><p><b>Remember:</b> compare each layer before you edit any file.</p></div><svg viewBox="0 0 480 200" role="img"><title>A web page served to a client</title><rect class="sv-box" x="20" y="70" width="130" height="60" rx="8"/><text class="sv-tx" x="34" y="106">Client</text><path class="sv-line" d="M154 100H206M199 94L206 100L199 106"/><rect class="sv-hl" x="210" y="70" width="250" height="60" rx="8"/><text class="sv-tx" x="224" y="106">nginx + webteam</text></svg></div></section>
+<script>(function(){function fl(e){e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash')}var m=['Step 1 of 4: named-checkconf validates the configuration. Fix any error before moving on.', 'Step 2 of 4: named-checkzone validates the zone file. Record the actual result.', 'Step 3 of 4: restart only after both checks pass. Confirm the unit is named or a bind9 alias first.', 'Step 4 of 4: ask the server directly. Record the real answer. Then restore the snapshot.'],i=0,n=document.getElementById('d-n'),r=document.getElementById('d-r'),s=document.getElementById('d-s');function show(){fl(s);s.textContent=m[i];for(var k=0;k<4;k++)document.getElementById('d'+k).classList.toggle('on',k===i);n.disabled=i===3;r.disabled=i===0}n.addEventListener('click',function(){if(i<3){i++;show()}});r.addEventListener('click',function(){i=0;show()});show();})();</script>
+<script>
+(function(){
+var S=[].slice.call(document.querySelectorAll('.s')),i=0,z=1,bar=document.getElementById('bar'),ctr=document.getElementById('ctr'),help=document.getElementById('help');
+try{z=parseFloat(localStorage.getItem('deck-zoom'))||1}catch(e){}
+function typing(t){return t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)}
+function lab(){ctr.textContent=(i+1)+' / '+S.length+(z!==1?' · '+Math.round(z*100)+'%':'')}
+function show(n){n=Math.max(0,Math.min(S.length-1,n));S.forEach(function(s,k){var on=k===n;s.classList.toggle('on',on);s.classList.toggle('prev',k<n);s.setAttribute('aria-hidden',on?'false':'true');if(on)s.removeAttribute('inert');else s.setAttribute('inert','')});
+S[n].scrollTop=0;i=n;bar.style.width=((n+1)/S.length*100)+'%';lab()}
+function zoom(d){z=d===0?1:Math.max(.7,Math.min(2,Math.round((z+d)*100)/100));S.forEach(function(s){s.style.zoom=z});try{localStorage.setItem('deck-zoom',z)}catch(e){}lab()}
+function nx(){show(i+1)}function pv(){show(i-1)}
+document.addEventListener('keydown',function(e){if(typing(e.target))return;var k=e.key;
+ if(e.ctrlKey||e.metaKey){if(k==='+'||k==='='){e.preventDefault();zoom(.1)}else if(k==='-'){e.preventDefault();zoom(-.1)}else if(k==='0'){e.preventDefault();zoom(0)}return}
+ if(k==='ArrowRight'||k===' '||k==='PageDown'){e.preventDefault();nx()}else if(k==='ArrowLeft'||k==='PageUp'){e.preventDefault();pv()}
+ else if(k==='Home')show(0);else if(k==='End')show(S.length-1);else if(k==='?')help.classList.toggle('on');else if(k==='Escape')help.classList.remove('on')});
+document.addEventListener('contextmenu',function(e){e.preventDefault();nx()});
+['mousedown','mouseup','auxclick'].forEach(function(t){window.addEventListener(t,function(e){
+ if(e.button===3||e.button===4){e.preventDefault();e.stopImmediatePropagation();if(t==='mousedown'){if(e.button===4)nx();else pv()}}},true)});
+window.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();zoom(e.deltaY<0?.1:-.1)}},{passive:false});
+history.pushState(null,'',location.href);window.addEventListener('popstate',function(){history.pushState(null,'',location.href)});
+var tx=0,ty=0;document.addEventListener('touchstart',function(e){tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+document.addEventListener('touchend',function(e){var dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){dx<0?nx():pv()}},{passive:true});
+/* syntax highlighting: single pass, per language */
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+var KW={js:'import|from|export|default|function|const|let|var|for|of|in|if|else|return|async|await|new|class|try|catch|finally|throw|type|interface',
+ py:'import|from|def|class|return|if|elif|else|for|while|in|not|and|or|try|except|finally|raise|with|as|lambda|None|True|False'};
+function hl(src,lang){var g=/^(js|ts|tsx|jsx)$/.test(lang)?'js':lang==='py'?'py':null;if(!g)return esc(src);
+ var cm=g==='py'?'#[^\n]*':'\\/\\/[^\n]*|\\/\\*[\\s\\S]*?\\*\\/';
+ var re=new RegExp('('+cm+')|("[^"\\n]*"|\'[^\'\\n]*\')|(\\b(?:'+KW[g]+')\\b)|(\\b\\d+(?:\\.\\d+)?\\b)|(\\b[A-Za-z_]\\w*(?=\\())','g'),o='',l=0,m;
+ while((m=re.exec(src))){o+=esc(src.slice(l,m.index));var c=m[1]?'tc':m[2]?'ts':m[3]?'tk':m[4]?'tn':'tf';o+='<span class="'+c+'">'+esc(m[0])+'</span>';l=re.lastIndex}
+ return o+esc(src.slice(l))}
+document.querySelectorAll('.code').forEach(function(d){var pre=d.querySelector('pre'),src=pre.textContent.replace(/\n+$/,''),h=document.createElement('header'),n=document.createElement('span'),b=document.createElement('button');
+ n.textContent=d.getAttribute('data-name')||'Code';b.className='btn';b.type='button';b.textContent='Copy';b.setAttribute('aria-label','Copy code');h.appendChild(n);h.appendChild(b);d.insertBefore(h,pre);
+ pre.innerHTML=hl(src,d.getAttribute('data-lang')||'none');pre.tabIndex=0;
+ b.addEventListener('click',function(){var done=function(){b.textContent='Copied!';b.classList.add('done');setTimeout(function(){b.textContent='Copy';b.classList.remove('done')},1400)};
+  if(navigator.clipboard)navigator.clipboard.writeText(src).then(done,done);else done()})});
+/* stepper demo */
+document.querySelectorAll('.stepper').forEach(function(st){var items=[].slice.call(st.querySelectorAll('li')),k=-1,bar=document.createElement('div'),bk=document.createElement('button'),fw=document.createElement('button'),sp=document.createElement('span');
+ bar.className='stepper-bar';bk.className=fw.className='btn';bk.type=fw.type='button';bk.textContent='Back';fw.textContent='Next step';sp.setAttribute('aria-live','polite');sp.className='mu';
+ bar.appendChild(bk);bar.appendChild(fw);bar.appendChild(sp);st.appendChild(bar);
+ function r(){items.forEach(function(li,j){li.classList.toggle('on',j<=k)});bk.disabled=k<0;fw.disabled=k>=items.length-1;sp.textContent=k<0?'Predict first, then step through.':'Step '+(k+1)+' of '+items.length+(k===items.length-1?' (done)':'')}
+ bk.addEventListener('click',function(){if(k>=0){k--;r()}});fw.addEventListener('click',function(){if(k<items.length-1){k++;r()}});r()});
+/* narrow screens: wide diagrams keep full-size text and scroll inside their own box */
+function fitSvgs(){var narrow=innerWidth<=800;document.querySelectorAll('.s svg').forEach(function(v){var vb=(v.getAttribute('viewBox')||'').split(/[ ,]+/),w=parseFloat(vb[2])||0;
+ if(narrow&&w>=300){if(!v.parentNode.classList.contains('svwrap')){var wr=document.createElement('div');wr.className='svwrap';v.parentNode.insertBefore(wr,v);wr.appendChild(v)}v.style.minWidth=w+'px';v.style.maxHeight='none'}
+ else{v.style.minWidth='';v.style.maxHeight=''}})}
+var rt;addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(fitSvgs,120)});fitSvgs();
+S.forEach(function(s){s.style.zoom=z});show(0)})();
+</script>
+</body>
+</html>

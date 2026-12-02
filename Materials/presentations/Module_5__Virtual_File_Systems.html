@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Module 5: Virtual File Systems</title>
+<style>
+/* ===== THEME TOKENS: replace these per deck (see references/design-rules.md) ===== */
+:root{
+  color-scheme:light dark;
+  --bg:#f6f5f2; --panel:#ffffff; --panel2:#ecebe6; --tx:#1b1b1f; --mu:#5a5a63;
+  --accent:#2f5fd0; --accent-hover:#234aa6;
+  --ok:#1f7a3d; --bad:#b3261e; --warn:#8a5a00; --line:#c9c7bf;
+  --code-bg:#15151a; --code-tx:#e8e8ee; --code-bar:#23232b;
+  --k:#d8b4fe; --s:#86efac; --n:#fdba74; --f:#7dd3fc; --c:#8b8ba0;
+  --font-display:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-body:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#101114; --panel:#1a1c21; --panel2:#23262d; --tx:#eceef2; --mu:#a9aebb;
+    --accent:#7aa2ff; --accent-hover:#5c86ec;
+    --ok:#5fd48a; --bad:#ff8c84; --warn:#f0c15a; --line:#343842;
+  }
+}
+/* ===== BASE (usually unchanged) ===== */
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--accent) var(--bg)}
+@supports not (scrollbar-color:auto){
+  ::-webkit-scrollbar{width:14px;height:14px}
+  ::-webkit-scrollbar-track{background:var(--bg);border:2px solid var(--line)}
+  ::-webkit-scrollbar-thumb{background:var(--accent);border:3px solid var(--bg);border-radius:8px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--accent-hover)}
+  ::-webkit-scrollbar-corner{background:var(--bg)}
+}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:18px/1.6 var(--font-body);overflow:hidden}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#bar{position:fixed;top:0;left:0;height:4px;width:0;background:var(--accent);z-index:9;transition:width 350ms var(--ease)}
+#ctr{position:fixed;right:18px;bottom:12px;font-size:16px;color:var(--mu);z-index:9}
+.s{position:absolute;inset:0;padding:36px 7vw 52px;overflow:auto;opacity:0;visibility:hidden;transform:translateX(36px);
+  transition:opacity 350ms var(--ease),transform 350ms var(--ease),visibility 0s linear 350ms;scrollbar-gutter:stable}
+.s.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.s.prev{transform:translateX(-36px)}
+@media (prefers-reduced-motion:reduce){.s,.s.prev{transform:none}#bar{transition:none}.spin{animation:none!important}}
+.eb{font-size:17px;font-weight:600;color:var(--accent);margin:0 0 2px}
+h1,h2{font-family:var(--font-display);margin:.1em 0 .5em;line-height:1.15}
+h1{font-size:clamp(34px,5vw,54px)}h2{font-size:clamp(28px,3.4vw,40px)}
+h3{margin:0 0 .3em;font-size:20px;font-family:var(--font-display)}
+p{margin:.3em 0}ul,ol{margin:.3em 0;padding-left:1.2em}li{margin:.25em 0}
+.g2,.g3{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2>*,.g3>*{min-width:0}.mt{margin-top:18px}
+@media (max-width:800px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+.c{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;min-width:0}
+.c.pend{border-color:var(--warn)}
+code,.k{font-family:var(--font-mono);font-size:16px;background:var(--panel2);padding:1px 6px;border-radius:5px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mu{color:var(--mu)}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--panel2)}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:center;min-height:68vh}
+@media (max-width:800px){.hero{grid-template-columns:minmax(0,1fr)}}
+.opts{display:block;color:var(--mu)}
+.q2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+.q2>.c:last-child:nth-child(odd){grid-column:1/-1;justify-self:center;width:calc(50% - 10px)}
+@media (max-width:800px){.q2{grid-template-columns:minmax(0,1fr)}.q2>.c:last-child:nth-child(odd){width:auto}}
+/* SVG: author viewBox ~480 wide, font-size >=17; use these classes so diagrams follow the theme */
+svg{display:block;margin:auto;width:100%;height:auto;max-height:clamp(220px,40vh,340px)}
+.sv-box{fill:var(--panel);stroke:var(--line);stroke-width:2}.sv-hl{fill:var(--panel2);stroke:var(--accent);stroke-width:2}
+.sv-ok{fill:var(--panel);stroke:var(--ok);stroke-width:2}.sv-bad{fill:var(--panel);stroke:var(--bad);stroke-width:2}
+.sv-tx{fill:var(--tx);font-size:17px}.sv-mu{fill:var(--mu);font-size:17px}.sv-line{stroke:var(--accent);stroke-width:2;fill:none}
+.svwrap{overflow-x:auto;max-width:100%;scrollbar-gutter:stable}
+/* Buttons: tactile press */
+.btn{font:600 16px var(--font-body);color:var(--tx);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 14px;
+  cursor:pointer;box-shadow:0 4px 0 var(--line);transform:translateY(0);transition:transform 120ms var(--ease),box-shadow 120ms var(--ease)}
+.btn:active{transform:translateY(4px);box-shadow:0 0 0 var(--line)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}.btn.done{color:var(--ok);transform:translateY(4px);box-shadow:inset 0 3px 6px var(--line)}
+@media (hover:hover) and (pointer:fine){.btn:not([disabled]):hover{border-color:var(--accent)}}
+/* Code cards: <div class="code" data-lang="js|ts|tsx|py|sh|json|none" data-name="file"><pre>escaped code</pre></div> */
+.code{display:flex;flex-direction:column;background:var(--code-bg);color:var(--code-tx);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+.code header{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;background:var(--code-bar);font-size:16px;color:#c9c9d6}
+.code pre{flex:1;overflow:auto;min-height:0;margin:0;padding:14px;font:16px/1.55 var(--font-mono);scrollbar-gutter:stable}
+.code .btn{color:#1b1b1f;background:#ecebe6;border-color:#8b8ba0;box-shadow:0 4px 0 #8b8ba0}
+.tk{color:var(--k)}.ts{color:var(--s)}.tn{color:var(--n)}.tf{color:var(--f)}.tc{color:var(--c)}
+.row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;height:min(540px,62vh);align-items:stretch}
+.row>*{height:100%;min-height:0;overflow:auto}.row>.code{overflow:hidden}
+@media (max-width:800px){.row{grid-template-columns:minmax(0,1fr);height:auto}.row>*{height:auto}}
+/* Predict-then-trace stepper (optional demo): <div class="stepper"><ol><li>…</li></ol></div> */
+.stepper li{color:var(--mu)}.stepper li.on{color:var(--tx);font-weight:600}.stepper-bar{display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
+#help{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:20}
+#help.on{display:grid}#help div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 30px;max-width:min(520px,90vw)}
+/* ===== DECK-SPECIFIC CSS ===== */
+/* Visual thesis: a labelled patch panel. Slate, ink, one cyan patch cable. */
+:root{--bg:#eceff2;--panel:#fff;--panel2:#dde3e8;--tx:#13212b;--mu:#46586a;--accent:#0a6a85;--accent-hover:#07536a;--line:#b9c4cd}
+@media (prefers-color-scheme:dark){:root{--bg:#0d171e;--panel:#15232c;--panel2:#1e303b;--tx:#e8eef2;--mu:#a3b4c1;--accent:#5cc8e6;--accent-hover:#3fb0cf;--line:#2f4452}}
+.demo{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+.say{min-height:3.2em;font-family:var(--font-mono);color:var(--tx)}
+.lst{margin:0;padding-left:1.1em;line-height:1.55}
+/* Motion kept after the animation gate: 4 items, all transform/opacity, all under 500ms */
+:root{--hl:color-mix(in srgb,var(--accent) 24%,transparent)}
+.hl{position:relative;z-index:0}
+.hl::after{content:"";position:absolute;inset:55% -3px 0;background:var(--hl);z-index:-1;transform:scaleX(0);transform-origin:left;transition:transform 400ms var(--ease) 250ms}
+.s.on .hl::after{transform:scaleX(1)}
+.pkt{fill:var(--accent);opacity:0}
+.s.on .pkt{animation:pkt 1.4s var(--ease) .4s both}
+@keyframes pkt{0%{opacity:0;transform:translateX(0)}15%{opacity:1}100%{opacity:1;transform:translateX(235px)}}
+@keyframes fl{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
+.flash{animation:fl 200ms var(--ease)}
+.ov{opacity:0;transition:opacity 160ms ease-out}
+.ov.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.hl::after{transition:none}.s.on .pkt{animation:none}.flash{animation:none}.ov{transition:none}}
+.big{font-size:2rem;font-weight:700;color:var(--accent);line-height:1.1}
+.bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;background:var(--accent);transform-origin:left}
+input[type=range]{accent-color:var(--accent);width:100%;min-height:32px}
+.fillbar{transform-box:fill-box;transform-origin:left;transition:transform 160ms ease-out}
+@media (prefers-reduced-motion:reduce){.fillbar{transition:none}}
+.fig{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.fig img{width:100%;max-height:min(360px,48vh);object-fit:contain;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+.fig figcaption{font-size:16px;color:var(--mu);line-height:1.4}
+.fig.tall img{max-height:min(500px,66vh)}
+.csw{overflow-x:auto;margin-top:6px}
+.cs{width:100%;border-collapse:collapse}
+.cs th,.cs td{padding:7px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35}
+.cs th{color:var(--mu);font-weight:600}
+.cs td:first-child{color:var(--mu);width:2.4em}
+.cs code{white-space:nowrap}
+.when{margin-top:10px;color:var(--mu)}
+
+</style>
+</head>
+<body>
+<div id="bar"></div><div id="ctr" aria-live="off"></div>
+<div id="help" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"><div><h3>Shortcuts</h3>
+<p>→ · Space · PageDown · Right-click · Mouse5: next<br>← · PageUp · Mouse4: previous<br>Home / End: first / last<br>Ctrl + / − / 0 or Ctrl + scroll: text size<br>?: this panel · Esc: close · Swipe on touch screens</p></div></div>
+<section class="s"><div class="hero"><div>
+<div class="eb">System Administration · Module 5</div>
+<h2>Save a file, then prove where it lives</h2>
+<p>Linux reads many kinds of file system through one interface. In this module you will:</p>
+<ul class="lst"><li>explain the <b class="hl">VFS</b>, the superblock and the inode</li><li>save a small <code>index.html</code> on a mounted drive</li><li>prove which file system holds it</li></ul></div>
+<svg viewBox="0 0 480 220" role="img"><title>index.html is saved at mnt data, and findmnt tells you the file system</title>
+<rect class="sv-hl" x="20" y="60" width="150" height="60" rx="8"/><text class="sv-tx" x="36" y="97">index.html</text>
+<path class="sv-line" d="M176 90H256M249 84L256 90L249 96"/>
+<rect class="sv-ok" x="260" y="60" width="200" height="60" rx="8"/><text class="sv-tx" x="276" y="86">/mnt/data</text><text class="sv-mu" x="276" y="109">file system: ?</text>
+<text class="sv-mu" x="20" y="170">Then prove it with findmnt</text></svg></div></section>
+<section class="s"><div class="eb">Concept</div><h2>One interface, many file systems</h2>
+<div class="g2"><div><p>The <b>VFS</b> (virtual file system) is the kernel’s common file system interface.</p>
+<p>Programs use operations such as open and read. They do not need to know how ext4, FAT or NTFS lay out data on disk.</p></div>
+<svg viewBox="0 0 480 250" role="img"><title>Programs call the VFS, which talks to ext4, FAT and NTFS</title>
+<rect class="sv-box" x="80" y="10" width="320" height="44" rx="6"/><text class="sv-tx" x="96" y="38">Programs: open, read, write</text>
+<rect class="sv-hl" x="80" y="80" width="320" height="44" rx="6"/><text class="sv-tx" x="96" y="108">VFS: one common interface</text>
+<path class="sv-line" d="M240 54V80M240 124V138M80 138H400M80 138V150M240 138V150M400 138V150"/>
+<rect class="sv-box" x="10" y="150" width="140" height="44" rx="6"/><text class="sv-tx" x="26" y="178">ext4</text>
+<rect class="sv-box" x="170" y="150" width="140" height="44" rx="6"/><text class="sv-tx" x="186" y="178">FAT / exFAT</text>
+<rect class="sv-box" x="330" y="150" width="140" height="44" rx="6"/><text class="sv-tx" x="346" y="178">NTFS</text>
+<text class="sv-mu" x="10" y="228">One set of calls, many formats</text></svg></div></section>
+<section class="s"><div class="eb">Concept</div><h2>Superblock, inode and directory</h2>
+<div class="g2"><div><ul class="lst"><li><b>Superblock:</b> describes one file system instance.</li><li><b>Inode:</b> holds a file’s metadata and where its data is.</li><li><b>Directory:</b> maps names to file identities.</li></ul>
+<p>Like the card catalog in Module 4: the inode is the card, and the directory is the list of titles.</p></div>
+<svg viewBox="0 0 480 250" role="img"><title>A directory entry points to an inode, which points to the data; the superblock describes the whole file system</title>
+<rect class="sv-box" x="10" y="30" width="130" height="70" rx="6"/><text class="sv-tx" x="22" y="58">Directory</text><text class="sv-mu" x="22" y="82">names</text>
+<path class="sv-line" d="M144 65H171M164 59L171 65L164 71"/>
+<rect class="sv-hl" x="175" y="30" width="130" height="70" rx="6"/><text class="sv-tx" x="187" y="58">Inode</text><text class="sv-mu" x="187" y="82">metadata</text>
+<path class="sv-line" d="M309 65H336M329 59L336 65L329 71"/>
+<rect class="sv-box" x="340" y="30" width="130" height="70" rx="6"/><text class="sv-tx" x="352" y="58">Data</text><text class="sv-mu" x="352" y="82">content</text>
+<rect class="sv-hl" x="10" y="130" width="460" height="50" rx="6"/><text class="sv-tx" x="22" y="161">Superblock: describes this whole file system</text>
+<text class="sv-mu" x="10" y="222">All of it lives inside one file system</text></svg></div></section>
+<section class="s"><div class="eb">Try it</div><h2>An inode number is local to its file system</h2>
+<div class="g2"><div><p>Press Next. The numbers are examples, not real output.</p>
+<div class="demo"><button class="btn" id="i-n">Next step</button><button class="btn" id="i-r" disabled>Start over</button></div>
+<div class="say" id="i-s" aria-live="polite">Two drives are mounted. Each has its own file system.</div></div>
+<svg viewBox="0 0 480 210" role="img"><title>Two file systems each hold a different file with the same example inode number 12</title>
+<text class="sv-mu" x="10" y="24">Drive A: system</text><text class="sv-mu" x="260" y="24">Drive B: /mnt/data</text>
+<rect class="sv-box" x="10" y="36" width="210" height="100" rx="8"/><rect class="sv-hl ov" id="ia" x="10" y="36" width="210" height="100" rx="8"/><text class="sv-tx" x="26" y="82">notes.txt</text><text class="sv-mu" x="26" y="112">inode 12</text>
+<rect class="sv-box" x="260" y="36" width="210" height="100" rx="8"/><rect class="sv-hl ov" id="ib" x="260" y="36" width="210" height="100" rx="8"/><text class="sv-tx" x="276" y="82">report.txt</text><text class="sv-mu" x="276" y="112">inode 12</text>
+<text class="sv-mu" x="10" y="180">Same number, different files</text></svg></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>One ls -li line, labelled</h2><div class="g2"><div><ul class="lst"><li>The inode number comes first with <code>-i</code>.</li><li>Compare names and inodes on each mount.</li><li>An inode number is unique only inside one file system.</li></ul></div><svg viewBox="0 0 480 206" role="img"><title>ls -li line with inode, mode, owner and name labelled, example</title><rect class="sv-box" x="10" y="14" width="460" height="56" rx="8"/><text class="sv-tx" x="24" y="48" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">1234 -rw-r--r-- 1 lab lab 120 index.html</text><path class="sv-line" d="M40 122V56M127 122V56M220 122V56M384 122V56"/><rect class="sv-hl" x="10" y="122" width="90" height="40" rx="8"/><text class="sv-tx" x="55.0" y="148.0" text-anchor="middle">inode</text><rect class="sv-hl" x="110" y="122" width="90" height="40" rx="8"/><text class="sv-tx" x="155.0" y="148.0" text-anchor="middle">mode</text><rect class="sv-hl" x="210" y="122" width="90" height="40" rx="8"/><text class="sv-tx" x="255.0" y="148.0" text-anchor="middle">owner</text><rect class="sv-hl" x="340" y="122" width="90" height="40" rx="8"/><text class="sv-tx" x="385.0" y="148.0" text-anchor="middle">name</text><text class="sv-mu" x="10" y="194" text-anchor="start">Example line, not real output</text></svg></div></section>
+<section class="s"><div class="eb">Virtual file systems</div><h2><code>/proc</code> and <code>/sys</code> are not saved documents</h2>
+<div class="g2"><div><p>They expose kernel, process and device information. An entry there is not proof that its contents take up ordinary disk space.</p>
+<p>Extra check: <code>findmnt /proc</code> names the file system type as <code>proc</code>.</p>
+<div class="code" data-lang="sh" data-name="terminal"><pre>ls /proc
+cat /proc/version
+ls /sys</pre></div></div>
+<svg viewBox="0 0 480 200" role="img"><title>proc holds process information and sys holds device information; both are kernel interfaces</title>
+<rect class="sv-box" x="10" y="20" width="220" height="80" rx="8"/><text class="sv-tx" x="26" y="58">/proc</text><text class="sv-mu" x="26" y="84">process info</text>
+<rect class="sv-box" x="250" y="20" width="220" height="80" rx="8"/><text class="sv-tx" x="266" y="58">/sys</text><text class="sv-mu" x="266" y="84">device info</text>
+<rect class="sv-hl" x="10" y="130" width="460" height="50" rx="6"/><text class="sv-tx" x="26" y="161">Kernel interfaces, not saved documents</text></svg></div></section>
+<section class="s"><div class="eb">Evidence</div><h2>Don’t guess the file system from the path</h2><p>Compare these instead of guessing from a folder name.</p><div class="csw"><table class="cs"><thead><tr><th>#</th><th>Command</th><th>What it does</th><th>Example</th></tr></thead><tbody><tr><td>1</td><td><code>mount</code></td><td>Lists mounted file systems</td><td><code>mount</code></td></tr><tr><td>2</td><td><code>findmnt</code></td><td>Shows mounts as a tree</td><td><code>findmnt</code></td></tr><tr><td>3</td><td><code>findmnt -T</code></td><td>Shows the mount serving one path</td><td><code>findmnt -T FILE</code></td></tr><tr><td>4</td><td><code>df -hT</code></td><td>Shows type, size and free space</td><td><code>df -hT</code></td></tr><tr><td>5</td><td><code>ls -li</code></td><td>Shows the inode number first</td><td><code>ls -li</code></td></tr></tbody></table></div><p class="when"><b>When you’d use this:</b> proving which file system actually holds a file.</p></section>
+<section class="s"><div class="eb">Visual guide</div><h2>One tree, several file systems</h2><div class="g2"><div><ul class="lst"><li>Linux has one tree. File systems attach at mount points.</li><li>Each branch can be a different file system type.</li><li>Do not guess the type from the path. Ask <code>findmnt</code>.</li></ul></div><svg viewBox="0 0 480 204" role="img"><title>Root tree with a second disk, a Windows drive and proc attached</title><rect class="sv-hl" x="160" y="8" width="160" height="50" rx="8"/><text class="sv-tx" x="240.0" y="30.0" text-anchor="middle">/</text><text class="sv-mu" x="240.0" y="53.0" text-anchor="middle">ext4 (system)</text><path class="sv-line" d="M240 58V80H80V100M240 80H400V100M240 80V100"/><rect class="sv-box" x="10" y="100" width="140" height="64" rx="8"/><text class="sv-tx" x="80.0" y="129.0" text-anchor="middle">/mnt/data</text><text class="sv-mu" x="80.0" y="152.0" text-anchor="middle">ext4, disk 2</text><rect class="sv-box" x="170" y="100" width="140" height="64" rx="8"/><text class="sv-tx" x="240.0" y="129.0" text-anchor="middle">/mnt/e</text><text class="sv-mu" x="240.0" y="152.0" text-anchor="middle">DrvFs (WSL)</text><rect class="sv-box" x="330" y="100" width="140" height="64" rx="8"/><text class="sv-tx" x="400.0" y="129.0" text-anchor="middle">/proc</text><text class="sv-mu" x="400.0" y="152.0" text-anchor="middle">proc (kernel)</text><text class="sv-mu" x="10" y="196" text-anchor="start">findmnt -T FILE names the real one</text></svg></div></section>
+<section class="s"><div class="eb">Lab setup</div><h2>Choose where the file will live</h2>
+<div class="g2 mt"><div class="c"><b>VirtualBox route (main)</b><br>Use the second virtual disk from Module 4, mounted at <code>/mnt/data</code>. Or use an instructor-confirmed spare USB drive. USB passthrough must be set up first, and USB 2/3 may need the matching Extension Pack, so check your version. If it is not available, use the second virtual disk.</div>
+<div class="c"><b>WSL route (alternative)</b><br>Only if Windows shows the spare drive as <code>E:</code>. Inspect <code>/mnt/e</code> first. If it is not mounted, the instructor can run:
+<div class="code" data-lang="sh" data-name="terminal"><pre>sudo mkdir -p /mnt/e
+sudo mount -t drvfs E: /mnt/e</pre></div></div>
+<div class="c"><b>Never format it</b><br>Use a spare drive with no essential data. Never format a physical drive in class.</div>
+<div class="c"><b>Instructor prepares access</b><br>The instructor makes a writable student folder. Do not change permissions across the whole drive.</div></div></section>
+<section class="s"><div class="eb">Lab steps 1 and 2</div><h2>Confirm the mount, then make your folder</h2>
+<div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>MOUNT_POINT=/mnt/data
+mountpoint "$MOUNT_POINT"
+
+LAB_DIR="$MOUNT_POINT/sam-mount-learner01"
+mkdir "$LAB_DIR"
+nano "$LAB_DIR/index.html"</pre></div></div>
+<div><ul class="lst"><li>Replace the example path with your real mount root.</li><li><b>Stop</b> if <code>mountpoint</code> says it is not a mountpoint. A folder can exist without the drive mounted.</li><li>Change <code>learner01</code> to your lab alias. Use a new name if the folder exists.</li><li>Keep the same terminal so the variables stay set.</li><li>If <code>mkdir</code> says Permission denied, ask the instructor.</li></ul></div></div></section>
+<section class="s"><div class="eb">Lab step 2</div><h2>The file to type in nano</h2>
+<div class="g2"><div><div class="code" data-lang="none" data-name="index.html"><pre>&lt;!doctype html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="utf-8"&gt;
+  &lt;title&gt;Storage practice&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;My storage practice file&lt;/h1&gt;
+  &lt;p&gt;Learner: learner01&lt;/p&gt;
+  &lt;p&gt;A small file for our Linux storage lab.&lt;/p&gt;
+&lt;/body&gt;
+&lt;/html&gt;</pre></div></div>
+<div><ul class="lst"><li>Change the learner name to your lab alias.</li><li>Save with <code>Ctrl+O</code>, then Enter.</li><li>Exit with <code>Ctrl+X</code>.</li><li>There is no web server in this task.</li></ul></div></div></section>
+<section class="s"><div class="eb">Lab step 3</div><h2>Read it back, then identify the file system</h2>
+<div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>cat "$LAB_DIR/index.html"
+findmnt -T "$LAB_DIR/index.html"
+df -hT "$LAB_DIR/index.html"
+ls -li "$LAB_DIR/index.html"</pre></div>
+<p class="mt"><b>Warning:</b> if <code>findmnt</code> names the system file system instead, investigate before accepting the evidence. The HTML’s own text does not show where it is stored.</p></div>
+<div class="stepper"><p>Predict what each command shows, then step through.</p><ol><li><code>cat</code> prints the HTML you typed.</li><li><code>findmnt -T</code> shows the source, target and file system type serving the file.</li><li><code>df -hT</code> shows the type, size and free space.</li><li><code>ls -li</code> shows the inode number first.</li></ol></div></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Reading findmnt output</h2><div class="g2"><div><ul class="lst"><li>The HTML text does not show where it is stored.</li><li><code>findmnt -T FILE</code> names the file system serving that file.</li><li>If it names the system file system, investigate first.</li></ul></div><svg viewBox="0 0 480 206" role="img"><title>findmnt output with target, source and type labelled, example</title><rect class="sv-box" x="10" y="10" width="460" height="86" rx="8"/><text class="sv-mu" x="24" y="40" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">TARGET     SOURCE    FSTYPE</text><text class="sv-tx" x="24" y="74" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">/mnt/data  /dev/sdb1 ext4</text><path class="sv-line" d="M60 122V96M160 122V96M270 122V96"/><rect class="sv-hl" x="10" y="122" width="114" height="40" rx="8"/><text class="sv-tx" x="67.0" y="148.0" text-anchor="middle">mount point</text><rect class="sv-hl" x="134" y="122" width="90" height="40" rx="8"/><text class="sv-tx" x="179.0" y="148.0" text-anchor="middle">device</text><rect class="sv-hl" x="234" y="122" width="90" height="40" rx="8"/><text class="sv-tx" x="279.0" y="148.0" text-anchor="middle">type</text><text class="sv-mu" x="10" y="194" text-anchor="start">Example output. Read your own.</text></svg></div></section>
+<section class="s"><div class="eb">Evidence</div><h2>What to submit</h2>
+<div class="g2"><div><ul class="lst"><li><code>index.html</code> itself.</li><li>One readable terminal screenshot with the saved contents, full path and serving file system. Add a second screenshot if needed for legibility.</li><li>One sentence naming the actual file system and mount point.</li></ul>
+<p class="mt">A browser preview is optional. On Ubuntu Server, <code>cat</code> is enough. A browser preview alone is not mount evidence.</p></div>
+<svg viewBox="0 0 480 160" role="img"><title>Three pieces of evidence: the file, a screenshot, one sentence</title>
+<rect class="sv-hl" x="10" y="40" width="130" height="60" rx="8"/><text class="sv-tx" x="22" y="76">index.html</text>
+<path class="sv-line" d="M144 70H166M159 64L166 70L159 76"/>
+<rect class="sv-box" x="170" y="40" width="140" height="60" rx="8"/><text class="sv-tx" x="182" y="76">Screenshot</text>
+<path class="sv-line" d="M314 70H336M329 64L336 70L329 76"/>
+<rect class="sv-box" x="340" y="40" width="130" height="60" rx="8"/><text class="sv-tx" x="352" y="76">One line</text>
+<text class="sv-mu" x="10" y="140">Real output only. Never invent it.</text></svg></div></section>
+<section class="s"><div class="eb">Try it</div><h2>Same two names, different results</h2>
+<div class="g2"><div><p>You create <code>File.txt</code> and <code>file.txt</code> in one folder. Predict how many entries each file system shows, then press the button.</p>
+<div class="demo"><button class="btn" id="c-b">Show typical results</button></div>
+<div class="say" id="c-s" aria-live="polite">Ext4 normally treats the two names as different. FAT and exFAT usually keep case but compare names without it.</div></div>
+<svg viewBox="0 0 480 220" role="img"><title>Typical results: ext4 shows two entries, FAT or exFAT shows one</title>
+<rect class="sv-box" x="10" y="20" width="220" height="140" rx="8"/><text class="sv-mu" x="26" y="48">ext4 (typical)</text>
+<rect class="sv-box" x="250" y="20" width="220" height="140" rx="8"/><text class="sv-mu" x="266" y="48">FAT / exFAT (typical)</text>
+<g class="ov" id="c-g"><text class="sv-tx" x="26" y="86">File.txt</text><text class="sv-tx" x="26" y="114">file.txt</text><text class="sv-tx" x="26" y="146">2 entries</text>
+<text class="sv-tx" x="266" y="86">File.txt</text><text class="sv-tx" x="266" y="146">1 entry</text></g>
+<text class="sv-mu" x="10" y="202">Your real mount decides. Capture it.</text></svg></div></section>
+<section class="s"><div class="eb">Follow-up task</div><h2>Run the case test on your real mounts</h2>
+<div class="g2"><div><div class="code" data-lang="sh" data-name="terminal"><pre>mkdir -p "$HOME/sam-lab/case-test"
+cd "$HOME/sam-lab/case-test"
+touch File.txt file.txt
+ls -li
+mount
+findmnt
+df -hT</pre></div></div>
+<div><ul class="lst"><li>Repeat the two-name test in a new <code>case-test</code> folder under <code>LAB_DIR</code> on the mounted drive. Do not overwrite existing files.</li><li>Compare <code>ls -li</code> and <code>findmnt</code> with the home-directory test.</li><li>State whether one or two entries exist, and which file system or driver was mounted.</li><li>Explain VFS, inode and superblock in your own words. Keep this in your class notes.</li></ul></div></div></section>
+<section class="s"><div class="eb">FAQ</div><h2>Common questions</h2>
+<div class="g2 mt"><div class="c"><b>Can <code>index.html</code> be the evidence?</b><br>Yes, with a short terminal screenshot that connects it to the actual mounted file system.</div>
+<div class="c"><b>Do I need a web server or browser?</b><br>No. Read the file with <code>cat</code>. A browser preview is optional.</div>
+<div class="c"><b>USB passthrough does not work. Now what?</b><br>Use the second virtual disk. Never format a physical drive in class.</div>
+<div class="c"><b>Is WSL DrvFs the same as mounting an ext4 USB?</b><br>No. DrvFs exposes a Windows-visible drive, and only if <code>E:</code> exists. Case behavior can differ.</div></div></section>
+<section class="s"><div class="eb">Cheatsheet</div><h2>Commands for this module</h2><p>Run them in this order for the evidence task.</p><div class="csw"><table class="cs"><thead><tr><th>#</th><th>Command</th><th>What it does</th><th>Example</th></tr></thead><tbody><tr><td>1</td><td><code>mountpoint DIR</code></td><td>Confirms DIR is a real mount point</td><td><code>mountpoint &quot;$MOUNT_POINT&quot;</code></td></tr><tr><td>2</td><td><code>mkdir DIR</code></td><td>Creates your student folder</td><td><code>mkdir &quot;$LAB_DIR&quot;</code></td></tr><tr><td>3</td><td><code>cat FILE</code></td><td>Reads the saved file</td><td><code>cat &quot;$LAB_DIR/index.html&quot;</code></td></tr><tr><td>4</td><td><code>findmnt -T</code></td><td>Names the file system serving a path</td><td><code>findmnt -T &quot;$LAB_DIR/index.html&quot;</code></td></tr><tr><td>5</td><td><code>df -hT</code></td><td>Shows type and space</td><td><code>df -hT &quot;$LAB_DIR/index.html&quot;</code></td></tr><tr><td>6</td><td><code>ls -li</code></td><td>Shows the inode number</td><td><code>ls -li &quot;$LAB_DIR/index.html&quot;</code></td></tr><tr><td>7</td><td><code>cat /proc/version</code></td><td>Reads kernel information</td><td><code>cat /proc/version</code></td></tr></tbody></table></div><p class="when"><b>When you’d use this:</b> saving a file on a mounted drive and proving where it went.</p></section>
+<section class="s"><div class="eb">Recap and activity</div><h2>Check yourself</h2><p>Save the file, read it back, then <b class="hl">prove</b> the file system with <code>findmnt</code>.</p><div class="q2"><div class="c"><b>1. What does the VFS provide?</b><span class="opts">A. A faster disk · B. A common interface across file system types · C. A web server · D. A backup tool</span></div><div class="c"><b>2. What does an inode number identify?</b><span class="opts">A. A file within one file system · B. A drive across the whole computer · C. A user account · D. A network port</span></div><div class="c"><b>3. Which command confirms a folder is really a mount point?</b><span class="opts">A. <code>ls</code> · B. <code>mountpoint</code> · C. <code>cat</code> · D. <code>touch</code></span></div><div class="c"><b>4. A learner shows only a browser preview of <code>index.html</code>. Is that proof of the mount?</b><span class="opts">A. Yes, it loaded · B. Yes, with a title · C. No, read the file and run <code>findmnt -T</code> · D. No, reformat the drive</span></div><div class="c"><b>5. Why test <code>File.txt</code> and <code>file.txt</code> on the real mount?</b><span class="opts">A. Ext4 always matches FAT · B. Case behavior depends on file system and driver · C. Linux names are never case sensitive · D. It tests the network</span></div></div></section>
+<section class="s"><div class="eb">Answer key</div><h2>Answers and reasons</h2>
+<ol class="lst mt"><li><b>B.</b> The VFS lets programs open and read without knowing each file system’s format.</li><li><b>A.</b> An inode number is only meaningful inside its own file system.</li><li><b>B.</b> <code>mountpoint</code> reports whether the directory is an actual mount.</li><li><b>C.</b> The page text does not show where it is stored. Read the file and check its serving file system.</li><li><b>B.</b> Drivers, mount options and the file system decide, so capture the actual result.</li></ol></section>
+<section class="s"><div class="hero"><div><div class="eb">Next up</div><h2>Module 6: Processes and log analysis</h2>
+<p>A machine feels slow. You will inspect processes with <code>ps</code> and <code>top</code>, stop a test process you own, and read logs for evidence.</p><p><b>Remember:</b> check the real mount before you write, and save real output only.</p></div>
+<svg viewBox="0 0 480 200" role="img"><title>A process list with one process highlighted</title><rect class="sv-box" x="90" y="40" width="300" height="120" rx="8"/><rect class="sv-hl" x="106" y="62" width="268" height="32" rx="6"/><text class="sv-tx" x="120" y="85">ps -ef</text><text class="sv-mu" x="120" y="128">top, kill, journalctl</text></svg></div></section>
+<script>
+(function(){function fl(e){e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash')}
+var m=['Two drives are mounted. Each has its own file system.','Drive A: ls -li shows inode 12 for notes.txt.','Drive B: ls -li shows inode 12 for report.txt.','Same number, different files. An inode number is only unique inside its own file system.'],i=0,
+n=document.getElementById('i-n'),r=document.getElementById('i-r'),s=document.getElementById('i-s'),a=document.getElementById('ia'),b=document.getElementById('ib');
+function show(){fl(s);s.textContent=m[i];a.classList.toggle('on',i===1||i===3);b.classList.toggle('on',i===2||i===3);n.disabled=i===3;r.disabled=i===0}
+n.addEventListener('click',function(){if(i<3){i++;show()}});r.addEventListener('click',function(){i=0;show()});show();})();
+(function(){var b=document.getElementById('c-b'),g=document.getElementById('c-g'),s=document.getElementById('c-s');
+b.addEventListener('click',function(){g.classList.add('on');b.disabled=true;s.classList.remove('flash');void s.offsetWidth;s.classList.add('flash');s.textContent='Typical only: ext4 shows two entries, FAT or exFAT shows one. Drivers and mount options matter, so test your real mount.'})})();
+</script>
+<script>
+(function(){
+var S=[].slice.call(document.querySelectorAll('.s')),i=0,z=1,bar=document.getElementById('bar'),ctr=document.getElementById('ctr'),help=document.getElementById('help');
+try{z=parseFloat(localStorage.getItem('deck-zoom'))||1}catch(e){}
+function typing(t){return t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)}
+function lab(){ctr.textContent=(i+1)+' / '+S.length+(z!==1?' · '+Math.round(z*100)+'%':'')}
+function show(n){n=Math.max(0,Math.min(S.length-1,n));S.forEach(function(s,k){var on=k===n;s.classList.toggle('on',on);s.classList.toggle('prev',k<n);s.setAttribute('aria-hidden',on?'false':'true');if(on)s.removeAttribute('inert');else s.setAttribute('inert','')});
+S[n].scrollTop=0;i=n;bar.style.width=((n+1)/S.length*100)+'%';lab()}
+function zoom(d){z=d===0?1:Math.max(.7,Math.min(2,Math.round((z+d)*100)/100));S.forEach(function(s){s.style.zoom=z});try{localStorage.setItem('deck-zoom',z)}catch(e){}lab()}
+function nx(){show(i+1)}function pv(){show(i-1)}
+document.addEventListener('keydown',function(e){if(typing(e.target))return;var k=e.key;
+ if(e.ctrlKey||e.metaKey){if(k==='+'||k==='='){e.preventDefault();zoom(.1)}else if(k==='-'){e.preventDefault();zoom(-.1)}else if(k==='0'){e.preventDefault();zoom(0)}return}
+ if(k==='ArrowRight'||k===' '||k==='PageDown'){e.preventDefault();nx()}else if(k==='ArrowLeft'||k==='PageUp'){e.preventDefault();pv()}
+ else if(k==='Home')show(0);else if(k==='End')show(S.length-1);else if(k==='?')help.classList.toggle('on');else if(k==='Escape')help.classList.remove('on')});
+document.addEventListener('contextmenu',function(e){e.preventDefault();nx()});
+['mousedown','mouseup','auxclick'].forEach(function(t){window.addEventListener(t,function(e){
+ if(e.button===3||e.button===4){e.preventDefault();e.stopImmediatePropagation();if(t==='mousedown'){if(e.button===4)nx();else pv()}}},true)});
+window.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();zoom(e.deltaY<0?.1:-.1)}},{passive:false});
+history.pushState(null,'',location.href);window.addEventListener('popstate',function(){history.pushState(null,'',location.href)});
+var tx=0,ty=0;document.addEventListener('touchstart',function(e){tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+document.addEventListener('touchend',function(e){var dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){dx<0?nx():pv()}},{passive:true});
+/* syntax highlighting: single pass, per language */
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+var KW={js:'import|from|export|default|function|const|let|var|for|of|in|if|else|return|async|await|new|class|try|catch|finally|throw|type|interface',
+ py:'import|from|def|class|return|if|elif|else|for|while|in|not|and|or|try|except|finally|raise|with|as|lambda|None|True|False'};
+function hl(src,lang){var g=/^(js|ts|tsx|jsx)$/.test(lang)?'js':lang==='py'?'py':null;if(!g)return esc(src);
+ var cm=g==='py'?'#[^\n]*':'\\/\\/[^\n]*|\\/\\*[\\s\\S]*?\\*\\/';
+ var re=new RegExp('('+cm+')|("[^"\\n]*"|\'[^\'\\n]*\')|(\\b(?:'+KW[g]+')\\b)|(\\b\\d+(?:\\.\\d+)?\\b)|(\\b[A-Za-z_]\\w*(?=\\())','g'),o='',l=0,m;
+ while((m=re.exec(src))){o+=esc(src.slice(l,m.index));var c=m[1]?'tc':m[2]?'ts':m[3]?'tk':m[4]?'tn':'tf';o+='<span class="'+c+'">'+esc(m[0])+'</span>';l=re.lastIndex}
+ return o+esc(src.slice(l))}
+document.querySelectorAll('.code').forEach(function(d){var pre=d.querySelector('pre'),src=pre.textContent.replace(/\n+$/,''),h=document.createElement('header'),n=document.createElement('span'),b=document.createElement('button');
+ n.textContent=d.getAttribute('data-name')||'Code';b.className='btn';b.type='button';b.textContent='Copy';b.setAttribute('aria-label','Copy code');h.appendChild(n);h.appendChild(b);d.insertBefore(h,pre);
+ pre.innerHTML=hl(src,d.getAttribute('data-lang')||'none');pre.tabIndex=0;
+ b.addEventListener('click',function(){var done=function(){b.textContent='Copied!';b.classList.add('done');setTimeout(function(){b.textContent='Copy';b.classList.remove('done')},1400)};
+  if(navigator.clipboard)navigator.clipboard.writeText(src).then(done,done);else done()})});
+/* stepper demo */
+document.querySelectorAll('.stepper').forEach(function(st){var items=[].slice.call(st.querySelectorAll('li')),k=-1,bar=document.createElement('div'),bk=document.createElement('button'),fw=document.createElement('button'),sp=document.createElement('span');
+ bar.className='stepper-bar';bk.className=fw.className='btn';bk.type=fw.type='button';bk.textContent='Back';fw.textContent='Next step';sp.setAttribute('aria-live','polite');sp.className='mu';
+ bar.appendChild(bk);bar.appendChild(fw);bar.appendChild(sp);st.appendChild(bar);
+ function r(){items.forEach(function(li,j){li.classList.toggle('on',j<=k)});bk.disabled=k<0;fw.disabled=k>=items.length-1;sp.textContent=k<0?'Predict first, then step through.':'Step '+(k+1)+' of '+items.length+(k===items.length-1?' (done)':'')}
+ bk.addEventListener('click',function(){if(k>=0){k--;r()}});fw.addEventListener('click',function(){if(k<items.length-1){k++;r()}});r()});
+/* narrow screens: wide diagrams keep full-size text and scroll inside their own box */
+function fitSvgs(){var narrow=innerWidth<=800;document.querySelectorAll('.s svg').forEach(function(v){var vb=(v.getAttribute('viewBox')||'').split(/[ ,]+/),w=parseFloat(vb[2])||0;
+ if(narrow&&w>=300){if(!v.parentNode.classList.contains('svwrap')){var wr=document.createElement('div');wr.className='svwrap';v.parentNode.insertBefore(wr,v);wr.appendChild(v)}v.style.minWidth=w+'px';v.style.maxHeight='none'}
+ else{v.style.minWidth='';v.style.maxHeight=''}})}
+var rt;addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(fitSvgs,120)});fitSvgs();
+S.forEach(function(s){s.style.zoom=z});show(0)})();
+</script>
+</body>
+</html>

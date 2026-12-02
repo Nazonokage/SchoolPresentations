@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Module 4: Partitions and File Systems</title>
+<style>
+/* ===== THEME TOKENS: replace these per deck (see references/design-rules.md) ===== */
+:root{
+  color-scheme:light dark;
+  --bg:#f6f5f2; --panel:#ffffff; --panel2:#ecebe6; --tx:#1b1b1f; --mu:#5a5a63;
+  --accent:#2f5fd0; --accent-hover:#234aa6;
+  --ok:#1f7a3d; --bad:#b3261e; --warn:#8a5a00; --line:#c9c7bf;
+  --code-bg:#15151a; --code-tx:#e8e8ee; --code-bar:#23232b;
+  --k:#d8b4fe; --s:#86efac; --n:#fdba74; --f:#7dd3fc; --c:#8b8ba0;
+  --font-display:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-body:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#101114; --panel:#1a1c21; --panel2:#23262d; --tx:#eceef2; --mu:#a9aebb;
+    --accent:#7aa2ff; --accent-hover:#5c86ec;
+    --ok:#5fd48a; --bad:#ff8c84; --warn:#f0c15a; --line:#343842;
+  }
+}
+/* ===== BASE (usually unchanged) ===== */
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--accent) var(--bg)}
+@supports not (scrollbar-color:auto){
+  ::-webkit-scrollbar{width:14px;height:14px}
+  ::-webkit-scrollbar-track{background:var(--bg);border:2px solid var(--line)}
+  ::-webkit-scrollbar-thumb{background:var(--accent);border:3px solid var(--bg);border-radius:8px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--accent-hover)}
+  ::-webkit-scrollbar-corner{background:var(--bg)}
+}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:18px/1.6 var(--font-body);overflow:hidden}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#bar{position:fixed;top:0;left:0;height:4px;width:0;background:var(--accent);z-index:9;transition:width 350ms var(--ease)}
+#ctr{position:fixed;right:18px;bottom:12px;font-size:16px;color:var(--mu);z-index:9}
+.s{position:absolute;inset:0;padding:36px 7vw 52px;overflow:auto;opacity:0;visibility:hidden;transform:translateX(36px);
+  transition:opacity 350ms var(--ease),transform 350ms var(--ease),visibility 0s linear 350ms;scrollbar-gutter:stable}
+.s.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.s.prev{transform:translateX(-36px)}
+@media (prefers-reduced-motion:reduce){.s,.s.prev{transform:none}#bar{transition:none}.spin{animation:none!important}}
+.eb{font-size:17px;font-weight:600;color:var(--accent);margin:0 0 2px}
+h1,h2{font-family:var(--font-display);margin:.1em 0 .5em;line-height:1.15}
+h1{font-size:clamp(34px,5vw,54px)}h2{font-size:clamp(28px,3.4vw,40px)}
+h3{margin:0 0 .3em;font-size:20px;font-family:var(--font-display)}
+p{margin:.3em 0}ul,ol{margin:.3em 0;padding-left:1.2em}li{margin:.25em 0}
+.g2,.g3{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2>*,.g3>*{min-width:0}.mt{margin-top:18px}
+@media (max-width:800px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+.c{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;min-width:0}
+.c.pend{border-color:var(--warn)}
+code,.k{font-family:var(--font-mono);font-size:16px;background:var(--panel2);padding:1px 6px;border-radius:5px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mu{color:var(--mu)}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--panel2)}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:center;min-height:68vh}
+@media (max-width:800px){.hero{grid-template-columns:minmax(0,1fr)}}
+.opts{display:block;color:var(--mu)}
+.q2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+.q2>.c:last-child:nth-child(odd){grid-column:1/-1;justify-self:center;width:calc(50% - 10px)}
+@media (max-width:800px){.q2{grid-template-columns:minmax(0,1fr)}.q2>.c:last-child:nth-child(odd){width:auto}}
+/* SVG: author viewBox ~480 wide, font-size >=17; use these classes so diagrams follow the theme */
+svg{display:block;margin:auto;width:100%;height:auto;max-height:clamp(220px,40vh,340px)}
+.sv-box{fill:var(--panel);stroke:var(--line);stroke-width:2}.sv-hl{fill:var(--panel2);stroke:var(--accent);stroke-width:2}
+.sv-ok{fill:var(--panel);stroke:var(--ok);stroke-width:2}.sv-bad{fill:var(--panel);stroke:var(--bad);stroke-width:2}
+.sv-tx{fill:var(--tx);font-size:17px}.sv-mu{fill:var(--mu);font-size:17px}.sv-line{stroke:var(--accent);stroke-width:2;fill:none}
+.svwrap{overflow-x:auto;max-width:100%;scrollbar-gutter:stable}
+/* Buttons: tactile press */
+.btn{font:600 16px var(--font-body);color:var(--tx);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 14px;
+  cursor:pointer;box-shadow:0 4px 0 var(--line);transform:translateY(0);transition:transform 120ms var(--ease),box-shadow 120ms var(--ease)}
+.btn:active{transform:translateY(4px);box-shadow:0 0 0 var(--line)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}.btn.done{color:var(--ok);transform:translateY(4px);box-shadow:inset 0 3px 6px var(--line)}
+@media (hover:hover) and (pointer:fine){.btn:not([disabled]):hover{border-color:var(--accent)}}
+/* Code cards: <div class="code" data-lang="js|ts|tsx|py|sh|json|none" data-name="file"><pre>escaped code</pre></div> */
+.code{display:flex;flex-direction:column;background:var(--code-bg);color:var(--code-tx);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+.code header{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;background:var(--code-bar);font-size:16px;color:#c9c9d6}
+.code pre{flex:1;overflow:auto;min-height:0;margin:0;padding:14px;font:16px/1.55 var(--font-mono);scrollbar-gutter:stable}
+.code .btn{color:#1b1b1f;background:#ecebe6;border-color:#8b8ba0;box-shadow:0 4px 0 #8b8ba0}
+.tk{color:var(--k)}.ts{color:var(--s)}.tn{color:var(--n)}.tf{color:var(--f)}.tc{color:var(--c)}
+.row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;height:min(540px,62vh);align-items:stretch}
+.row>*{height:100%;min-height:0;overflow:auto}.row>.code{overflow:hidden}
+@media (max-width:800px){.row{grid-template-columns:minmax(0,1fr);height:auto}.row>*{height:auto}}
+/* Predict-then-trace stepper (optional demo): <div class="stepper"><ol><li>…</li></ol></div> */
+.stepper li{color:var(--mu)}.stepper li.on{color:var(--tx);font-weight:600}.stepper-bar{display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
+#help{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:20}
+#help.on{display:grid}#help div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 30px;max-width:min(520px,90vw)}
+/* ===== DECK-SPECIFIC CSS ===== */
+/* Visual thesis: a labelled patch panel. Slate, ink, one cyan patch cable. */
+:root{--bg:#eceff2;--panel:#fff;--panel2:#dde3e8;--tx:#13212b;--mu:#46586a;--accent:#0a6a85;--accent-hover:#07536a;--line:#b9c4cd}
+@media (prefers-color-scheme:dark){:root{--bg:#0d171e;--panel:#15232c;--panel2:#1e303b;--tx:#e8eef2;--mu:#a3b4c1;--accent:#5cc8e6;--accent-hover:#3fb0cf;--line:#2f4452}}
+.demo{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+.say{min-height:3.2em;font-family:var(--font-mono);color:var(--tx)}
+.lst{margin:0;padding-left:1.1em;line-height:1.55}
+/* Motion kept after the animation gate: 4 items, all transform/opacity, all under 500ms */
+:root{--hl:color-mix(in srgb,var(--accent) 24%,transparent)}
+.hl{position:relative;z-index:0}
+.hl::after{content:"";position:absolute;inset:55% -3px 0;background:var(--hl);z-index:-1;transform:scaleX(0);transform-origin:left;transition:transform 400ms var(--ease) 250ms}
+.s.on .hl::after{transform:scaleX(1)}
+.pkt{fill:var(--accent);opacity:0}
+.s.on .pkt{animation:pkt 1.4s var(--ease) .4s both}
+@keyframes pkt{0%{opacity:0;transform:translateX(0)}15%{opacity:1}100%{opacity:1;transform:translateX(235px)}}
+@keyframes fl{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
+.flash{animation:fl 200ms var(--ease)}
+.ov{opacity:0;transition:opacity 160ms ease-out}
+.ov.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.hl::after{transition:none}.s.on .pkt{animation:none}.flash{animation:none}.ov{transition:none}}
+.big{font-size:2rem;font-weight:700;color:var(--accent);line-height:1.1}
+.bar{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;background:var(--accent);transform-origin:left}
+input[type=range]{accent-color:var(--accent);width:100%;min-height:32px}
+.fillbar{transform-box:fill-box;transform-origin:left;transition:transform 160ms ease-out}
+@media (prefers-reduced-motion:reduce){.fillbar{transition:none}}
+.fig{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.fig img{width:100%;max-height:min(360px,48vh);object-fit:contain;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+.fig figcaption{font-size:16px;color:var(--mu);line-height:1.4}
+.fig.tall img{max-height:min(500px,66vh)}
+.csw{overflow-x:auto;margin-top:6px}
+.cs{width:100%;border-collapse:collapse}
+.cs th,.cs td{padding:7px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35}
+.cs th{color:var(--mu);font-weight:600}
+.cs td:first-child{color:var(--mu);width:2.4em}
+.cs code{white-space:nowrap}
+.when{margin-top:10px;color:var(--mu)}
+
+</style>
+</head>
+<body>
+<div id="bar"></div><div id="ctr" aria-live="off"></div>
+<div id="help" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"><div><h3>Shortcuts</h3>
+<p>→ · Space · PageDown · Right-click · Mouse5: next<br>← · PageUp · Mouse4: previous<br>Home / End: first / last<br>Ctrl + / − / 0 or Ctrl + scroll: text size<br>?: this panel · Esc: close · Swipe on touch screens</p></div></div>
+<section class="s"><div class="hero"><div>
+<div class="eb">System Administration · Module 4</div>
+<h2>Reinstall the OS, keep your data</h2>
+<p>The big reason to partition: you can format the system partition and leave the data partition untouched. You will:</p>
+<ul class="lst"><li>see when separate partitions help</li><li>tell a partition from a <b class="hl">file system</b></li><li>add a disk, format it and mount it</li></ul></div>
+<svg viewBox="0 0 480 220" role="img"><title>One disk split into a system partition and a data partition</title>
+<rect class="sv-box" x="20" y="70" width="440" height="80" rx="6"/>
+<rect class="sv-box" x="20" y="70" width="200" height="80" rx="6" style="stroke:var(--bad)"/><text class="sv-tx" x="40" y="116">System: reformat</text>
+<rect class="sv-ok" x="226" y="70" width="234" height="80" rx="6"/><text class="sv-tx" x="246" y="116">Data: untouched</text>
+<text class="sv-mu" x="20" y="190">One physical disk, two partitions</text></svg></div></section>
+<section class="s"><div class="eb">Use cases</div><h2>Why people partition</h2>
+<div class="g2 mt"><div class="c"><b>Protect data when reinstalling</b><br>Keep user data on its own partition, or give <code>/home</code> a partition.</div>
+<div class="c"><b>Contain runaway logs</b><br>Put <code>/var</code> on its own partition. A log flood fills only that partition, and you can still log in to fix it.</div>
+<div class="c"><b>Dual booting</b><br>Run Windows and Linux on the same computer.</div>
+<div class="c"><b>Different file systems</b><br>Use ext4, NTFS or FAT32 on the same physical drive.</div></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>One disk, separate file systems</h2><div class="g2"><div><ul class="lst"><li>Separate file systems let you reinstall the OS and keep <code>/home</code>.</li><li><code>/var</code> on its own limits a log flood.</li><li>The layout is an example.</li></ul></div><svg viewBox="0 0 480 206" role="img"><title>A disk split into root, home, var and swap</title><text class="sv-mu" x="10" y="26" text-anchor="start">/dev/sda (example layout)</text><rect class="sv-hl" x="10" y="38" width="150" height="70" rx="6"/><rect class="sv-box" x="160" y="38" width="160" height="70" rx="0"/><rect class="sv-box" x="320" y="38" width="90" height="70"/><rect class="sv-box" x="410" y="38" width="60" height="70" rx="6"/><text class="sv-tx" x="86" y="79" text-anchor="middle">/ root</text><text class="sv-tx" x="240" y="79" text-anchor="middle">/home</text><text class="sv-tx" x="365" y="79" text-anchor="middle">/var</text><text class="sv-tx" x="440" y="79" text-anchor="middle">swap</text><text class="sv-mu" x="10" y="132" text-anchor="start">system</text><text class="sv-mu" x="172" y="132" text-anchor="start">user data</text><text class="sv-mu" x="322" y="132" text-anchor="start">logs</text><path class="sv-line" d="M10 148H160"/><text class="sv-mu" x="10" y="176" text-anchor="start">reinstall target</text></svg></div></section>
+<section class="s"><div class="eb">Try it</div><h2>Reinstall the OS, keep the data</h2>
+<div class="g2"><div><p>Press the buttons in order. Only the system partition changes.</p>
+<div class="demo"><button class="btn" id="a-f">Format system partition</button><button class="btn" id="a-i" disabled>Install new OS</button><button class="btn" id="a-r" disabled>Reset</button></div>
+<div class="say" id="a-s" aria-live="polite">Ready: old OS and your files are on separate partitions.</div></div>
+<svg viewBox="0 0 480 170" role="img"><title>System partition is formatted and reinstalled while the data partition keeps its files</title>
+<text class="sv-mu" x="20" y="28">System partition</text><text class="sv-mu" x="250" y="28">Data partition</text>
+<rect class="sv-box" x="20" y="40" width="200" height="90" rx="8"/><rect id="a-o" class="sv-bad ov" x="20" y="40" width="200" height="90" rx="8"/><text id="a-t" class="sv-tx" x="40" y="92">Old OS</text>
+<rect class="sv-ok" x="250" y="40" width="210" height="90" rx="8"/><text class="sv-tx" x="270" y="92">Your files</text></svg></div></section>
+<section class="s"><div class="eb">Scenario</div><h2>When logs fill the disk</h2>
+<div class="g2"><div><p>A misbehaving app floods the system with error logs.</p><ul class="lst"><li><b>One big partition:</b> everything fills up, and you may not even be able to log in.</li><li><b>Separate <code>/var</code>:</b> only the log partition fills. The root partition stays healthy, so you can log in and fix the app.</li></ul></div>
+<svg viewBox="0 0 480 220" role="img"><title>With one partition everything is full; with a separate var partition only var is full</title>
+<text class="sv-mu" x="10" y="26">One partition</text><text class="sv-mu" x="250" y="26">Separate /var</text>
+<rect class="sv-bad" x="10" y="40" width="220" height="160" rx="8"/><text class="sv-tx" x="26" y="112">/ is full</text><text class="sv-mu" x="26" y="142">Cannot log in</text>
+<rect class="sv-ok" x="250" y="40" width="220" height="72" rx="8"/><text class="sv-tx" x="266" y="82">/ has space</text>
+<rect class="sv-bad" x="250" y="128" width="220" height="72" rx="8"/><text class="sv-tx" x="266" y="170">/var is full</text></svg></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Separation is not a backup</h2><div class="g2"><div><ul class="lst"><li>Separate partitions make an OS reinstall easier.</li><li>They share one disk, so one failure can hit both.</li><li>An installer can still erase the wrong partition.</li></ul></div><svg viewBox="0 0 480 206" role="img"><title>One disk with system and data partitions, plus a separate backup copy</title><rect class="sv-box" x="10" y="10" width="300" height="150" rx="10"/><rect class="sv-bad" x="24" y="20" width="272" height="28" rx="8"/><text class="sv-tx" x="160.0" y="40.0" text-anchor="middle">one disk failure hits both</text><rect class="sv-box" x="24" y="60" width="124" height="88" rx="8"/><text class="sv-tx" x="86.0" y="110.0" text-anchor="middle">System</text><rect class="sv-box" x="164" y="60" width="132" height="88" rx="8"/><text class="sv-tx" x="230.0" y="110.0" text-anchor="middle">Data</text><rect class="sv-ok" x="340" y="40" width="130" height="88" rx="8"/><text class="sv-tx" x="405.0" y="81.0" text-anchor="middle">Backup</text><text class="sv-mu" x="405.0" y="104.0" text-anchor="middle">elsewhere</text><text class="sv-mu" x="10" y="196" text-anchor="start">Only a separate copy survives</text></svg></div></section>
+<section class="s"><div class="eb">Try it</div><h2>Follow a new disk to <code>/mnt/data</code></h2>
+<div class="g2"><div><p>A partition divides the disk. A file system, such as ext4, organizes files inside it. A mount point is the folder where it appears. Linux has no drive letters.</p>
+<div class="demo"><button class="btn" id="m-n">Next step</button><button class="btn" id="m-r" disabled>Start over</button></div>
+<div class="say" id="m-s" aria-live="polite">Step 1 of 4: a new, empty virtual disk appears as /dev/sdb.</div></div>
+<svg viewBox="0 0 480 250" role="img"><title>Four stages: raw disk, partition, file system, mounted folder</title>
+<g><rect class="sv-box" x="40" y="10" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="p0" x="40" y="10" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="40">Raw disk /dev/sdb</text></g>
+<g><rect class="sv-box" x="40" y="72" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="p1" x="40" y="72" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="102">Partition /dev/sdb1</text></g>
+<g><rect class="sv-box" x="40" y="134" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="p2" x="40" y="134" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="164">File system: ext4</text></g>
+<g><rect class="sv-box" x="40" y="196" width="400" height="48" rx="6"/><rect class="sv-hl ov" id="p3" x="40" y="196" width="400" height="48" rx="6"/><text class="sv-tx" x="60" y="226">Mounted at /mnt/data</text></g></svg></div></section>
+<section class="s"><div class="eb">Demo</div><h2>The commands, in order</h2>
+<div class="g2"><div class="code" data-lang="sh" data-name="terminal"><pre>lsblk                    # find the new disk
+sudo fdisk /dev/sdb      # press n, Enter x4, then w
+sudo mkfs.ext4 /dev/sdb1 # format the partition
+sudo mkdir -p /mnt/data  # make the mount point
+sudo mount /dev/sdb1 /mnt/data
+lsblk -f                 # confirm it is mounted</pre></div>
+<div><p>To mount at every boot, add one line to <code>/etc/fstab</code>:</p>
+<div class="code" data-lang="none" data-name="/etc/fstab"><pre>/dev/sdb1 /mnt/data ext4 defaults 0 2</pre></div>
+<p><b>Warning:</b> formatting the wrong device destroys its data. Check the name with <code>lsblk</code> first. WSL cannot partition disks, so use VirtualBox with a second virtual disk.</p></div></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Before and after the new disk</h2><div class="g2"><div><ul class="lst"><li>Compare the disk list before and after attaching the disk.</li><li>Names and sizes here are examples. Inspect your own.</li><li>Never copy a device name from a screenshot.</li></ul></div><svg viewBox="0 0 480 244" role="img"><title>lsblk output before and after adding a second disk, example</title><text class="sv-mu" x="10" y="22" text-anchor="start">Before (example)</text><rect class="sv-box" x="10" y="30" width="460" height="74" rx="8"/><text class="sv-tx" x="24" y="58" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">sda    25G  disk</text><text class="sv-tx" x="24" y="86" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">sda1   25G  part /</text><text class="sv-mu" x="10" y="134" text-anchor="start">After (example)</text><rect class="sv-box" x="10" y="142" width="460" height="98" rx="8"/><rect class="sv-hl" x="16" y="200" width="448" height="30" rx="6"/><text class="sv-tx" x="24" y="166" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">sda    25G  disk</text><text class="sv-tx" x="24" y="190" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">sda1   25G  part /</text><text class="sv-tx" x="24" y="221" xml:space="preserve" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre">sdb     5G  disk  &lt;- new</text></svg></div></section>
+<section class="s"><div class="eb">Visual guide</div><h2>Four keys inside fdisk</h2><div class="g2"><div><ul class="lst"><li><code>fdisk</code> is an interactive partition editor.</li><li>Nothing is written until you press <code>w</code>.</li><li>Confirm the empty disk and the layout first.</li></ul></div><svg viewBox="0 0 480 190" role="img"><title>fdisk keys p, n, p, w; w writes the changes</title><rect class="sv-box" x="10" y="14" width="97" height="80" rx="8"/><text class="sv-tx" x="58.5" y="51.0" text-anchor="middle">p</text><text class="sv-mu" x="58.5" y="74.0" text-anchor="middle">inspect</text><path class="sv-line" d="M110 54.0L128 54.0M120.1 49.7L128 54.0L120.1 58.3"/><rect class="sv-box" x="131" y="14" width="97" height="80" rx="8"/><text class="sv-tx" x="179.5" y="51.0" text-anchor="middle">n</text><text class="sv-mu" x="179.5" y="74.0" text-anchor="middle">create</text><path class="sv-line" d="M231 54.0L249 54.0M241.1 49.7L249 54.0L241.1 58.3"/><rect class="sv-box" x="252" y="14" width="97" height="80" rx="8"/><text class="sv-tx" x="300.5" y="51.0" text-anchor="middle">p</text><text class="sv-mu" x="300.5" y="74.0" text-anchor="middle">review</text><path class="sv-line" d="M352 54.0L370 54.0M362.1 49.7L370 54.0L362.1 58.3"/><rect class="sv-bad" x="373" y="14" width="97" height="80" rx="8"/><text class="sv-tx" x="421.5" y="51.0" text-anchor="middle">w</text><text class="sv-mu" x="421.5" y="74.0" text-anchor="middle">write</text><rect class="sv-bad" x="10" y="116" width="460" height="50" rx="8"/><text class="sv-tx" x="240.0" y="147.0" text-anchor="middle">Confirm the empty disk before w</text></svg></div></section>
+<section class="s"><div class="eb">Analogy</div><h2>A disk is a library</h2><div class="g2"><div><p>The file system is the shelving and catalog. The mount point is the sign on the door that tells visitors where to go in.</p><p>Metadata is the card catalog: information about the book, such as title and date, not the book itself.</p></div><svg viewBox="0 0 480 280" role="img"><title>Hard drive is like Library building; Partition is like A room; File system is like Shelves + catalog; Mount point is like Sign on the door; Metadata is like Card catalog</title><rect class="sv-box" x="10" y="10" width="190" height="44" rx="6"/><text class="sv-tx" x="22" y="38">Hard drive</text><path class="sv-line" d="M205 32 H275M268 26 L275 32 L268 38"/><rect class="sv-hl" x="280" y="10" width="190" height="44" rx="6"/><text class="sv-tx" x="292" y="38">Library building</text><rect class="sv-box" x="10" y="64" width="190" height="44" rx="6"/><text class="sv-tx" x="22" y="92">Partition</text><path class="sv-line" d="M205 86 H275M268 80 L275 86 L268 92"/><rect class="sv-hl" x="280" y="64" width="190" height="44" rx="6"/><text class="sv-tx" x="292" y="92">A room</text><rect class="sv-box" x="10" y="118" width="190" height="44" rx="6"/><text class="sv-tx" x="22" y="146">File system</text><path class="sv-line" d="M205 140 H275M268 134 L275 140 L268 146"/><rect class="sv-hl" x="280" y="118" width="190" height="44" rx="6"/><text class="sv-tx" x="292" y="146">Shelves + catalog</text><rect class="sv-box" x="10" y="172" width="190" height="44" rx="6"/><text class="sv-tx" x="22" y="200">Mount point</text><path class="sv-line" d="M205 194 H275M268 188 L275 194 L268 200"/><rect class="sv-hl" x="280" y="172" width="190" height="44" rx="6"/><text class="sv-tx" x="292" y="200">Sign on the door</text><rect class="sv-box" x="10" y="226" width="190" height="44" rx="6"/><text class="sv-tx" x="22" y="254">Metadata</text><path class="sv-line" d="M205 248 H275M268 242 L275 248 L268 254"/><rect class="sv-hl" x="280" y="226" width="190" height="44" rx="6"/><text class="sv-tx" x="292" y="254">Card catalog</text></svg></div></section>
+<section class="s"><div class="eb">Mount points</div><h2>One tree, no drive letters</h2>
+<div class="g2"><div><ul class="lst"><li><b>Windows:</b> <code>D:\</code> is a drive letter.</li><li><b>Linux:</b> the partition appears as a folder, such as <code>/mnt/data</code>.</li><li><code>/mnt</code> is for manual mounts. <code>/media</code> is for auto-mounted USB drives.</li></ul></div>
+<svg viewBox="0 0 480 250" role="img"><title>Directory tree from root with home, var and mnt, and the data partition mounted at mnt data</title>
+<path class="sv-line" d="M240 46V62M80 62H390M80 62V80M235 62V80M390 62V80M390 116V150"/>
+<rect class="sv-hl" x="205" y="10" width="70" height="36" rx="6"/><text class="sv-tx" x="232" y="35">/</text>
+<rect class="sv-box" x="30" y="80" width="100" height="36" rx="6"/><text class="sv-tx" x="50" y="105">/home</text>
+<rect class="sv-box" x="190" y="80" width="90" height="36" rx="6"/><text class="sv-tx" x="208" y="105">/var</text>
+<rect class="sv-box" x="340" y="80" width="100" height="36" rx="6"/><text class="sv-tx" x="362" y="105">/mnt</text>
+<rect class="sv-hl" x="320" y="150" width="150" height="36" rx="6"/><text class="sv-tx" x="334" y="175">/mnt/data</text>
+<text class="sv-mu" x="250" y="222">is /dev/sdb1, mounted here</text></svg></div></section>
+<section class="s"><div class="eb">Persistence</div><h2>Anatomy of an fstab line</h2>
+<div class="g2"><svg viewBox="0 0 480 260" role="img"><title>An fstab line split into six numbered fields</title>
+<rect class="sv-box" x="10" y="10" width="96" height="40" rx="4"/><text class="sv-tx" x="18" y="36">/dev/sdb1</text>
+<rect class="sv-box" x="112" y="10" width="96" height="40" rx="4"/><text class="sv-tx" x="118" y="36">/mnt/data</text>
+<rect class="sv-box" x="214" y="10" width="60" height="40" rx="4"/><text class="sv-tx" x="224" y="36">ext4</text>
+<rect class="sv-box" x="280" y="10" width="96" height="40" rx="4"/><text class="sv-tx" x="288" y="36">defaults</text>
+<rect class="sv-box" x="382" y="10" width="34" height="40" rx="4"/><text class="sv-tx" x="393" y="36">0</text>
+<rect class="sv-box" x="422" y="10" width="34" height="40" rx="4"/><text class="sv-tx" x="433" y="36">2</text>
+<text class="sv-tx" x="10" y="90">1 device: the partition</text><text class="sv-tx" x="10" y="118">2 mount point: where it appears</text><text class="sv-tx" x="10" y="146">3 type: the file system</text>
+<text class="sv-tx" x="10" y="174">4 options: defaults is fine</text><text class="sv-tx" x="10" y="202">5 dump: 0 means skip</text><text class="sv-tx" x="10" y="230">6 fsck order: 2 means after root</text></svg>
+<div><p>Linux reads <code>/etc/fstab</code> at boot and mounts each line.</p><p><b>Careful:</b> a typo here can stop the system from booting. Make a backup first:</p>
+<div class="code" data-lang="sh" data-name="terminal"><pre>sudo cp /etc/fstab /etc/fstab.bak</pre></div></div></div></section>
+<section class="s"><div class="eb">File systems</div><h2>Which file system, and why?</h2>
+<div class="g2 mt"><div class="c"><b>Ext4</b><br>The modern Linux default. Faster than ext3, supports large files, and keeps a journal to protect data in a crash.</div>
+<div class="c"><b>VFAT</b><br>Works across operating systems. Common on USB flash drives.</div>
+<div class="c"><b>Swap</b><br>Virtual memory on disk, used when RAM is full.</div>
+<div class="c"><b>Formatted by accident?</b><br>The data may still be on the drive, but only recovery software can piece it back together. Back up first.</div></div></section>
+<section class="s"><div class="eb">Cheatsheet 1 of 2</div><h2>Find the disk, then prepare it</h2><p>Check the device name twice before you format anything.</p><div class="csw"><table class="cs"><thead><tr><th>#</th><th>Command</th><th>What it does</th><th>Example</th></tr></thead><tbody><tr><td>1</td><td><code>lsblk</code></td><td>Lists disks and partitions</td><td><code>lsblk</code></td></tr><tr><td>2</td><td><code>lsblk -f</code></td><td>Adds file system type and mount point</td><td><code>lsblk -f</code></td></tr><tr><td>3</td><td><code>fdisk</code></td><td>Creates the partition. Press n for new, w to write</td><td><code>sudo fdisk /dev/sdb</code></td></tr><tr><td>4</td><td><code>mkfs.ext4</code></td><td>Formats the partition with ext4</td><td><code>sudo mkfs.ext4 /dev/sdb1</code></td></tr><tr><td>5</td><td><code>mkdir -p</code></td><td>Makes the mount point</td><td><code>sudo mkdir -p /mnt/data</code></td></tr><tr><td>6</td><td><code>mount</code></td><td>Attaches the partition to the folder</td><td><code>sudo mount /dev/sdb1 /mnt/data</code></td></tr></tbody></table></div><p class="when"><b>When you’d use this:</b> adding a new disk or separating data from the system.</p></section>
+<section class="s"><div class="eb">Cheatsheet 2 of 2</div><h2>Check it, make it permanent, detach it</h2><p>Back up fstab before editing, and test before you reboot.</p><div class="csw"><table class="cs"><thead><tr><th>#</th><th>Command</th><th>What it does</th><th>Example</th></tr></thead><tbody><tr><td>7</td><td><code>df -h</code></td><td>Shows space used and free on mounted disks</td><td><code>df -h</code></td></tr><tr><td>8</td><td><code>cp</code></td><td>Backs up fstab first</td><td><code>sudo cp /etc/fstab /etc/fstab.bak</code></td></tr><tr><td>9</td><td><code>nano /etc/fstab</code></td><td>Adds the line that mounts at boot</td><td><code>sudo nano /etc/fstab</code></td></tr><tr><td>10</td><td><code>mount -a</code></td><td>Mounts everything in fstab, so typos show now</td><td><code>sudo mount -a</code></td></tr><tr><td>11</td><td><code>umount</code></td><td>Detaches a partition safely</td><td><code>sudo umount /mnt/data</code></td></tr></tbody></table></div><p class="when"><b>When you’d use this:</b> making a mount survive a reboot without risking an unbootable system.</p></section>
+<section class="s"><div class="eb">Recap and activity</div><h2>Check yourself</h2>
+<p>Partition the disk, format it with a file system, then <b class="hl">mount</b> it on a folder.</p>
+<div class="q2"><div class="c"><b>1. Which command formats a partition as ext4?</b><span class="opts">A. format ext4 · B. mkfs.ext4 · C. fsformat ext4 · D. ext4mkfs</span></div>
+<div class="c"><b>2. Which file system acts as virtual memory?</b><span class="opts">A. VFAT · B. Ext4 · C. Swap · D. NTFS</span></div>
+<div class="c"><b>3. What is a mount point?</b><span class="opts">A. A cable to the motherboard · B. A directory where a file system is attached · C. Turning on the computer · D. A rack position</span></div>
+<div class="c"><b>4. Which file mounts partitions at startup?</b><span class="opts">A. /boot/grub.cfg · B. /etc/hosts · C. /etc/fstab · D. /proc/mounts</span></div>
+<div class="c"><b>5. What does <code>/var</code> typically hold?</b><span class="opts">A. Static binaries · B. Permanent user data · C. Frequently changing data like logs · D. Bootloader files</span></div></div></section>
+<section class="s"><div class="eb">Answer key</div><h2>Answers and reasons</h2>
+<ol class="lst mt"><li><b>B.</b> <code>mkfs</code> makes a file system. The suffix picks the type.</li><li><b>C.</b> Swap is disk space used when RAM is full.</li><li><b>B.</b> Linux attaches file systems to folders, not drive letters.</li><li><b>C.</b> fstab is the File System Table read at boot.</li><li><b>C.</b> <code>/var</code> holds variable data such as logs.</li></ol></section>
+<section class="s"><div class="hero"><div><div class="eb">Next up</div><h2>Module 5: Virtual file systems</h2>
+<p>You will see how Linux reads many file system types through one interface, and mount a flash drive as evidence.</p><p><b>Remember:</b> back up before you format, and check the device name twice.</p></div>
+<svg viewBox="0 0 480 200" role="img"><title>A disk with a check mark</title><rect class="sv-box" x="90" y="50" width="300" height="100" rx="8"/><text class="sv-tx" x="116" y="108">/mnt/data mounted</text><circle class="sv-ok" cx="366" cy="76" r="14"/></svg></div></section>
+<script>
+(function(){function fl(e){e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash')} var m=['Step 1 of 4: a new, empty virtual disk appears as /dev/sdb.','Step 2 of 4: fdisk creates the partition /dev/sdb1.','Step 3 of 4: mkfs.ext4 puts a file system on it.','Step 4 of 4: mount attaches it at /mnt/data. Add the fstab line to keep it after reboot.'],i=0,
+n=document.getElementById('m-n'),r=document.getElementById('m-r'),s=document.getElementById('m-s');
+function show(){fl(s);s.textContent=m[i];for(var k=0;k<4;k++)document.getElementById('p'+k).classList.toggle('on',k===i);n.disabled=i===3;r.disabled=i===0;}
+n.addEventListener('click',function(){if(i<3){i++;show();}});r.addEventListener('click',function(){i=0;show();});show();})();
+</script>
+<script>(function(){function fl(e){e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash')}var f=document.getElementById('a-f'),i=document.getElementById('a-i'),r=document.getElementById('a-r'),s=document.getElementById('a-s'),o=document.getElementById('a-o'),t=document.getElementById('a-t');
+function say(x){fl(s);s.textContent=x;}
+f.addEventListener('click',function(){o.classList.add('on');t.textContent='Formatted';f.disabled=true;i.disabled=false;r.disabled=false;say('System partition formatted. The data partition is untouched.');});
+i.addEventListener('click',function(){o.classList.remove('on');t.textContent='New OS';i.disabled=true;say('New OS installed. Your files were never touched.');});
+r.addEventListener('click',function(){o.classList.remove('on');t.textContent='Old OS';f.disabled=false;i.disabled=true;r.disabled=true;say('Ready: old OS and your files are on separate partitions.');});})();</script>
+
+<script>
+(function(){
+var S=[].slice.call(document.querySelectorAll('.s')),i=0,z=1,bar=document.getElementById('bar'),ctr=document.getElementById('ctr'),help=document.getElementById('help');
+try{z=parseFloat(localStorage.getItem('deck-zoom'))||1}catch(e){}
+function typing(t){return t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)}
+function lab(){ctr.textContent=(i+1)+' / '+S.length+(z!==1?' · '+Math.round(z*100)+'%':'')}
+function show(n){n=Math.max(0,Math.min(S.length-1,n));S.forEach(function(s,k){var on=k===n;s.classList.toggle('on',on);s.classList.toggle('prev',k<n);s.setAttribute('aria-hidden',on?'false':'true');if(on)s.removeAttribute('inert');else s.setAttribute('inert','')});
+S[n].scrollTop=0;i=n;bar.style.width=((n+1)/S.length*100)+'%';lab()}
+function zoom(d){z=d===0?1:Math.max(.7,Math.min(2,Math.round((z+d)*100)/100));S.forEach(function(s){s.style.zoom=z});try{localStorage.setItem('deck-zoom',z)}catch(e){}lab()}
+function nx(){show(i+1)}function pv(){show(i-1)}
+document.addEventListener('keydown',function(e){if(typing(e.target))return;var k=e.key;
+ if(e.ctrlKey||e.metaKey){if(k==='+'||k==='='){e.preventDefault();zoom(.1)}else if(k==='-'){e.preventDefault();zoom(-.1)}else if(k==='0'){e.preventDefault();zoom(0)}return}
+ if(k==='ArrowRight'||k===' '||k==='PageDown'){e.preventDefault();nx()}else if(k==='ArrowLeft'||k==='PageUp'){e.preventDefault();pv()}
+ else if(k==='Home')show(0);else if(k==='End')show(S.length-1);else if(k==='?')help.classList.toggle('on');else if(k==='Escape')help.classList.remove('on')});
+document.addEventListener('contextmenu',function(e){e.preventDefault();nx()});
+['mousedown','mouseup','auxclick'].forEach(function(t){window.addEventListener(t,function(e){
+ if(e.button===3||e.button===4){e.preventDefault();e.stopImmediatePropagation();if(t==='mousedown'){if(e.button===4)nx();else pv()}}},true)});
+window.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey){e.preventDefault();zoom(e.deltaY<0?.1:-.1)}},{passive:false});
+history.pushState(null,'',location.href);window.addEventListener('popstate',function(){history.pushState(null,'',location.href)});
+var tx=0,ty=0;document.addEventListener('touchstart',function(e){tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+document.addEventListener('touchend',function(e){var dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){dx<0?nx():pv()}},{passive:true});
+/* syntax highlighting: single pass, per language */
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+var KW={js:'import|from|export|default|function|const|let|var|for|of|in|if|else|return|async|await|new|class|try|catch|finally|throw|type|interface',
+ py:'import|from|def|class|return|if|elif|else|for|while|in|not|and|or|try|except|finally|raise|with|as|lambda|None|True|False'};
+function hl(src,lang){var g=/^(js|ts|tsx|jsx)$/.test(lang)?'js':lang==='py'?'py':null;if(!g)return esc(src);
+ var cm=g==='py'?'#[^\n]*':'\\/\\/[^\n]*|\\/\\*[\\s\\S]*?\\*\\/';
+ var re=new RegExp('('+cm+')|("[^"\\n]*"|\'[^\'\\n]*\')|(\\b(?:'+KW[g]+')\\b)|(\\b\\d+(?:\\.\\d+)?\\b)|(\\b[A-Za-z_]\\w*(?=\\())','g'),o='',l=0,m;
+ while((m=re.exec(src))){o+=esc(src.slice(l,m.index));var c=m[1]?'tc':m[2]?'ts':m[3]?'tk':m[4]?'tn':'tf';o+='<span class="'+c+'">'+esc(m[0])+'</span>';l=re.lastIndex}
+ return o+esc(src.slice(l))}
+document.querySelectorAll('.code').forEach(function(d){var pre=d.querySelector('pre'),src=pre.textContent.replace(/\n+$/,''),h=document.createElement('header'),n=document.createElement('span'),b=document.createElement('button');
+ n.textContent=d.getAttribute('data-name')||'Code';b.className='btn';b.type='button';b.textContent='Copy';b.setAttribute('aria-label','Copy code');h.appendChild(n);h.appendChild(b);d.insertBefore(h,pre);
+ pre.innerHTML=hl(src,d.getAttribute('data-lang')||'none');pre.tabIndex=0;
+ b.addEventListener('click',function(){var done=function(){b.textContent='Copied!';b.classList.add('done');setTimeout(function(){b.textContent='Copy';b.classList.remove('done')},1400)};
+  if(navigator.clipboard)navigator.clipboard.writeText(src).then(done,done);else done()})});
+/* stepper demo */
+document.querySelectorAll('.stepper').forEach(function(st){var items=[].slice.call(st.querySelectorAll('li')),k=-1,bar=document.createElement('div'),bk=document.createElement('button'),fw=document.createElement('button'),sp=document.createElement('span');
+ bar.className='stepper-bar';bk.className=fw.className='btn';bk.type=fw.type='button';bk.textContent='Back';fw.textContent='Next step';sp.setAttribute('aria-live','polite');sp.className='mu';
+ bar.appendChild(bk);bar.appendChild(fw);bar.appendChild(sp);st.appendChild(bar);
+ function r(){items.forEach(function(li,j){li.classList.toggle('on',j<=k)});bk.disabled=k<0;fw.disabled=k>=items.length-1;sp.textContent=k<0?'Predict first, then step through.':'Step '+(k+1)+' of '+items.length+(k===items.length-1?' (done)':'')}
+ bk.addEventListener('click',function(){if(k>=0){k--;r()}});fw.addEventListener('click',function(){if(k<items.length-1){k++;r()}});r()});
+/* narrow screens: wide diagrams keep full-size text and scroll inside their own box */
+function fitSvgs(){var narrow=innerWidth<=800;document.querySelectorAll('.s svg').forEach(function(v){var vb=(v.getAttribute('viewBox')||'').split(/[ ,]+/),w=parseFloat(vb[2])||0;
+ if(narrow&&w>=300){if(!v.parentNode.classList.contains('svwrap')){var wr=document.createElement('div');wr.className='svwrap';v.parentNode.insertBefore(wr,v);wr.appendChild(v)}v.style.minWidth=w+'px';v.style.maxHeight='none'}
+ else{v.style.minWidth='';v.style.maxHeight=''}})}
+var rt;addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(fitSvgs,120)});fitSvgs();
+S.forEach(function(s){s.style.zoom=z});show(0)})();
+</script>
+</body>
+</html>
